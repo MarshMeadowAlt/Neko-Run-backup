@@ -112,3 +112,7 @@ or set `NEKORUN_STORE_FILE`, `NEKORUN_STORE_PASSWORD`, `NEKORUN_KEY_ALIAS` and `
 ## Credits
 
 Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38, SIL Open Font License (`web/fonts/OFL.txt`).
+
+---
+
+*This project is developed and maintained by [Nekosphere](https://github.com/Nekomo-App) — founded, developed, and led by [N3K0](https://github.com/MarshMeadow).*
