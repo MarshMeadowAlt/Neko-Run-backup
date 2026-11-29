@@ -19,34 +19,58 @@
         sakura: { label: 'Sakura', x: '#ffb3c2', e: '#3a0d1d', p: '#e5395f' },
         ginger: { label: 'Ginger', x: '#f2a65a', e: '#2a160c', p: '#ff7a95' },
         grey: { label: 'Smoke', x: '#a9a3b5', e: '#0c0508', p: '#ff7a95' },
-        black: { label: 'Midnight', x: '#2e2430', e: '#ffd166', p: '#ff5c7a', outline: 'rgba(255,179,194,0.75)' }
+        black: { label: 'Midnight', x: '#2e2430', e: '#ffd166', p: '#ff5c7a', outline: 'rgba(255,179,194,0.75)' },
+        ember: { label: 'Ember', x: '#ff9a5c', e: '#33150a', p: '#ffd166', req: 'night_done' },
+        spirit: { label: 'Spirit', x: '#cfe4ff', e: '#12203a', p: '#8fb8ff', req: 'story_done' }
     };
     var DEFAULTS = {
         sound: true, volume: 60, difficulty: 'normal', skin: 'white', sky: 'sakura',
         effects: true, autoFullscreen: true, touch: 'auto', mode: 'story'
     };
-    var GAME_VERSION = '1.1.0';
+    var GAME_VERSION = '1.2.0';
     var REPO = 'Nekomo-App/Neko-Run';
 
-    /* Story mode — six chapters, each with its own beat + objective, then an
-       ending. obj: {run: score points} or {fish: count}. mod tweaks the
-       difficulty table for that chapter only. */
-    var STORY = [
-        { t: 'The Stolen Fish', d: 'A crow snatched the last fish off the market stall and flew east. You saw which way it went. Run.', obj: { run: 250 } },
-        { t: 'Petal Fields', d: 'The trail crosses the sakura fields. Pink snow everywhere — keep your eyes on the path, not the petals.', obj: { run: 300 } },
-        { t: 'Hungry Work', d: 'All this chasing burns through dinner fast. Grab 5 fish on the way — no hero runs on an empty stomach.', obj: { fish: 5 } },
-        { t: 'Dusk Branches', d: 'More crows join in — the thief has friends. They fly low here. Mind your head and keep moving.', obj: { run: 350 }, mod: { crowsAfter: 40 } },
-        { t: 'Night Forest', d: 'The forest swallows the light. Stars out, crows bold. Nearly there — the shrine gate is close.', obj: { run: 400 }, sky: 'night', mod: { crowsAfter: 30 } },
-        { t: 'The Dawn Gate', d: 'There! Perched on the old shrine gate, fish still in its beak. One last sprint, little cat.', obj: { run: 350 }, sky: 'night', mod: { crowsAfter: 30, accel: 0.002 }, finale: true }
+    /* Level system — 3 worlds x 4 levels, difficulty ramping through each.
+       obj: {run: points} | {fish: n}; mod{} overrides the difficulty table;
+       bells = hidden collectibles; finale rolls the ending. */
+    var WORLDS = [
+        { n: 'Sakura Fields', sky: 'sakura' },
+        { n: 'Night Forest', sky: 'night' },
+        { n: 'Dawn Shrine', sky: 'dusk' }
     ];
+    var LEVELS = [
+        { t: 'The Stolen Fish', d: 'A crow snatched the last fish off the market stall and flew east. You saw which way it went. Run.', obj: { run: 250 }, bells: 0 },
+        { t: 'Petal Drift', d: 'The trail crosses the sakura fields. Pink snow everywhere — keep your eyes on the path, not the petals.', obj: { run: 300 }, bells: 1, mod: { gapMul: 0.95 } },
+        { t: 'Hungry Work', d: 'All this chasing burns through dinner fast. Grab 5 fish on the way — no hero runs on an empty stomach.', obj: { fish: 5 }, bells: 1, mod: { fishRate: 0.55 } },
+        { t: 'Market Chase', d: 'The thief ducks through the market crowds. The stalls crowd together now — tighter gaps ahead.', obj: { run: 350 }, bells: 2, mod: { start: 6.6, gapMul: 0.9 } },
+        { t: 'Under the Moon', d: 'Night falls and the forest swallows the light. Crows hunt by moon here — watch the sky.', obj: { run: 350 }, bells: 1, mod: { crowsAfter: 60 } },
+        { t: 'Low Flyers', d: 'The crows fly low and mean in the dark. Stay under them — ducking is survival now.', obj: { run: 380 }, bells: 2, mod: { crowsAfter: 50, crowH: [1, 3, 0] } },
+        { t: 'Silver Snacks', d: 'Moonlight makes the fish glow silver. Six of them — enough for the road.', obj: { fish: 6 }, bells: 1, mod: { fishRate: 0.5, crowsAfter: 80 } },
+        { t: 'Deep Woods', d: 'The oldest part of the forest. Nothing here wants you to pass.', obj: { run: 420 }, bells: 2, mod: { crowsAfter: 45, gapMul: 0.9 } },
+        { t: 'First Light', d: 'Dawn breaks over the shrine hills. You are close — the crows know it too.', obj: { run: 400 }, bells: 1, mod: { crowsAfter: 40, accel: 0.0016 } },
+        { t: 'Crow Storm', d: 'Every crow in the valley is awake. A storm of wings stands between you and the gate.', obj: { run: 420 }, bells: 2, mod: { crowsAfter: 25, crowH: [2, 2, 1] } },
+        { t: 'Shrine Steps', d: 'Old stone steps, barely a stride apart. This is a sprint now — stay sharp.', obj: { run: 450 }, bells: 2, mod: { gapMul: 0.85, accel: 0.0017 } },
+        { t: 'The Dawn Gate', d: 'There! Perched on the old shrine gate, fish still in its beak. One last sprint, little cat.', obj: { run: 400 }, bells: 3, mod: { crowsAfter: 30, accel: 0.002 }, finale: true }
+    ];
+    LEVELS.forEach(function (l, i) { l.id = i; l.w = Math.floor(i / 4); l.sky = l.sky || WORLDS[l.w].sky; });
     var STORY_END = {
         t: 'Fish Returned',
         d: 'You leap the gate stones and pull the fish clean from the crow\'s beak as the sun comes up over the shrine. The market cat splits it with you for breakfast. Worth every cucumber. THE END.'
     };
+    var ACH = [
+        { id: 'first_clear', n: 'First Steps', d: 'Clear your first level' },
+        { id: 'sakura_done', n: 'Petal Runner', d: 'Clear all of Sakura Fields' },
+        { id: 'night_done', n: 'Moonlight Paws', d: 'Clear all of Night Forest — unlocks the Ember cat' },
+        { id: 'story_done', n: 'Fish Returned', d: 'Reach the ending — unlocks the Spirit cat' },
+        { id: 'bells_10', n: 'Bell Chime', d: 'Collect 10 bells' },
+        { id: 'bells_all', n: 'Bell Collector', d: 'Collect every bell in the journey' },
+        { id: 'fish_25', n: 'Snack Haul', d: 'Eat 25 fish' },
+        { id: 'score_500', n: 'Marathon Cat', d: 'Score 500 in a single run' }
+    ];
     var BASE_PALETTE = {
         c: '#e5395f', y: '#ffd166', '*': '#ff5c7a',
         G: '#3f9e55', g: '#8fdc8a', s: '#7a4b2a', b: '#c9a3b1', f: '#ffd166', k: '#e0a63a',
-        w: 'rgba(255,179,194,0.16)', W: '#f7ecf0'
+        w: 'rgba(255,179,194,0.16)', W: '#f7ecf0', Y: '#ffcf5c', O: '#ff9a5c'
     };
 
     var SPRITES = {
@@ -61,7 +85,9 @@
         fish: ['...ffff....', '.ffffffff.f', 'fefffkffff.', 'ffffffkfff.', '.ffffffff.f', '...ffff....'],
         cloud: ['..........wwww..........', '.......wwwwwwwwww.......', '....wwwwwwwwwwwwwwww....', 'wwwwwwwwwwwwwwwwwwwwwwww'],
         retry: ['....WWWWWW.', '..WW......W', '.W.......WW', 'W.......WWW', 'W..........', 'W..........', 'W.........W', '.W.......W.', '..WW...WW..', '....WWW....'],
-        moon: ['...WWWW...', '.WWWWWW...', 'WWWWWW....', 'WWWWW.....', 'WWWWW.....', 'WWWWWW....', '.WWWWWWW..', '...WWWW...']
+        moon: ['...WWWW...', '.WWWWWW...', 'WWWWWW....', 'WWWWW.....', 'WWWWW.....', 'WWWWWW....', '.WWWWWWW..', '...WWWW...'],
+        sun: ['....YYYY....', '..YYYYYYYY..', '.YYYYYYYYYY.', 'YYYYYYYYYYYY', 'YYYYYYYYYYYY', 'YYYYYYYYYYYY', 'YYYYYYYYYYYY', '.YYYYYYYYYY.', '..YYYYYYYY..', '....YYYY....'],
+        bell: ['...YY...', '..YYYY..', '.YYYYYY.', '.YYYYYY.', 'YYYYYYYY', 'YYYYYYYY', '...kk...']
     };
     var CAT_SPRITES = ['run1', 'run2', 'jump', 'dead', 'duck1', 'duck2'];
 
@@ -186,7 +212,29 @@
         '.nr-story-btns{display:flex;flex-wrap:wrap;gap:8px;}',
         '.nr-btn-acc{background:#ff5c7a;border-color:#ff5c7a;color:#1c0710;font-weight:600;}',
         '.nr-btn-acc:hover{background:#ff738d;border-color:#ff738d;}',
-        '.nr-btn[disabled]{opacity:.5;cursor:default;}'
+        '.nr-btn[disabled]{opacity:.5;cursor:default;}',
+        /* journey map */
+        '.nr-world{margin:10px 0 4px;}',
+        '.nr-world-name{font:600 .68rem Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ff5c7a;margin-bottom:6px;}',
+        '.nr-lvls{display:grid;grid-template-columns:1fr 1fr;gap:6px;}',
+        '.nr-lvl{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border-radius:9px;cursor:pointer;border:1px solid rgba(255,92,122,.22);background:rgba(255,92,122,.05);color:#e7d3da;text-align:left;font-family:Inter,system-ui,sans-serif;}',
+        '.nr-lvl b{font:600 .78rem Inter,system-ui,sans-serif;color:#f7ecf0;}',
+        '.nr-lvl span{font:.66rem Inter,system-ui,sans-serif;color:#b9929f;}',
+        '.nr-lvl.nr-done{border-color:rgba(255,209,102,.4);background:rgba(255,209,102,.07);}',
+        '.nr-lvl.nr-done span{color:#ffd166;}',
+        '.nr-lvl.nr-lock{opacity:.42;cursor:default;}',
+        '.nr-lvl:not([disabled]):hover{border-color:rgba(255,92,122,.6);}',
+        '.nr-stats{margin:12px 0 8px;font:500 .75rem Inter,system-ui,sans-serif;color:#cbb3bc;}',
+        '.nr-achs{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;}',
+        '.nr-ach{display:flex;flex-direction:column;padding:4px 0;}',
+        '.nr-ach b{font:600 .7rem Inter,system-ui,sans-serif;color:#ffd166;}',
+        '.nr-ach span{font:.62rem Inter,system-ui,sans-serif;color:#b9929f;line-height:1.35;}',
+        '.nr-ach-off{opacity:.5;}',
+        '.nr-ach-off b{color:#8f7a82;}',
+        '.nr-swatch.nr-locked{opacity:.35;filter:grayscale(.6);}',
+        '.nr-toast{position:absolute;top:46px;left:50%;transform:translateX(-50%);z-index:6;max-width:90%;padding:7px 14px;border-radius:9px;border:1px solid rgba(255,209,102,.45);background:rgba(21,9,16,.94);color:#ffd166;font:600 .78rem Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 24px rgba(0,0,0,.5);line-height:1.2;}',
+        '.nr-toast-in{animation:nrToastIn .25s ease-out;}',
+        '@keyframes nrToastIn{from{opacity:0;transform:translateX(-50%) translateY(-8px);}to{opacity:1;transform:translateX(-50%) translateY(0);}}'
     ].join('\n');
 
     var ICONS = {
@@ -275,6 +323,22 @@
         Array.prototype.forEach.call(root.querySelectorAll('[data-act]'), function (b) { btn[b.getAttribute('data-act')] = b; });
         if (!allowFs) btn.fullscreen.hidden = true;
 
+        /* achievement / notice toast */
+        var toastEl = document.createElement('div');
+        toastEl.className = 'nr-toast';
+        toastEl.hidden = true;
+        stage.appendChild(toastEl);
+        var toastT = null;
+        function toast(msg) {
+            toastEl.textContent = msg;
+            toastEl.hidden = false;
+            toastEl.classList.remove('nr-toast-in');
+            void toastEl.offsetWidth;
+            toastEl.classList.add('nr-toast-in');
+            clearTimeout(toastT);
+            toastT = setTimeout(function () { toastEl.hidden = true; }, 2600);
+        }
+
         /* ---------- Sprites ---------- */
         var IMG = {};
         function buildSprites() {
@@ -322,24 +386,75 @@
         var input = { jump: false, duck: false };
         var autoFsDone = false;
 
-        /* ---- Story progress (persisted per-mount prefix) ---- */
-        var story, ch, chProg, chapterSky, storyEnding = false, cardMode = 'settings', updateInfo = null;
-        try { story = JSON.parse(load(prefix + 'story') || 'null'); } catch (e) { story = null; }
-        if (!story || typeof story.i !== 'number') story = { i: 0, done: false };
-        function saveStory() { store(prefix + 'story', JSON.stringify({ i: story.i, done: story.done })); }
-        /* Applies the active chapter to the freshly-reset run: sky override +
-           one-off difficulty tweaks from ch.mod. */
+        /* ---- Journey progress (persisted per-mount prefix) ----
+           prog = { lvl: highest unlocked, done: story finished, best/bells per
+           level id, fish: lifetime, ach: [] }. lvlIdx = the level being played
+           (default prog.lvl; replays pick any unlocked level from the map). */
+        var prog, ch, chProg, chapterSky, cardMode = 'settings', updateInfo = null;
+        var lvlIdx = 0, bellMarks = [], bellItems = [];
+        try { prog = JSON.parse(load(prefix + 'levels') || 'null'); } catch (e) { prog = null; }
+        if (!prog || typeof prog.lvl !== 'number') {
+            prog = { lvl: 0, done: false, best: {}, bells: {}, fish: 0, ach: [] };
+            try {
+                var old = JSON.parse(load(prefix + 'story') || 'null');
+                if (old && typeof old.i === 'number') { prog.lvl = Math.min(old.i * 2, LEVELS.length - 1); prog.done = !!old.done; }
+            } catch (e) { /* fresh save */ }
+        }
+        if (!prog.best) prog.best = {};
+        if (!prog.bells) prog.bells = {};
+        if (!prog.ach) prog.ach = [];
+        lvlIdx = clamp(prog.lvl, 0, LEVELS.length - 1);
+        function saveProg() { store(prefix + 'levels', JSON.stringify(prog)); }
+        function achHas(id) { return prog.ach.indexOf(id) >= 0; }
+        function achDef(id) { for (var i = 0; i < ACH.length; i++) if (ACH[i].id === id) return ACH[i]; return null; }
+        function grantAch(id) {
+            if (achHas(id)) return;
+            prog.ach.push(id);
+            saveProg();
+            var a = achDef(id);
+            if (a) toast('Achievement — ' + a.n);
+        }
+        function bellsTotal() { var n = 0; for (var k in prog.bells) n += prog.bells[k] | 0; return n; }
+        function bellsMax() { var n = 0; LEVELS.forEach(function (l) { n += l.bells || 0; }); return n; }
+        function worldCleared(w) { return prog.done || prog.lvl > w * 4 + 3; }
+        function skinLocked(k) { var r = SKINS[k].req; return r ? !achHas(r) : false; }
+        if (skinLocked(settings.skin)) settings.skin = 'white';
+        /* Applies the selected level to the freshly-reset run: world env +
+           one-off difficulty tweaks from ch.mod + bell spawn marks. */
         function storyApply() {
-            ch = null; chapterSky = null;
-            if (settings.mode !== 'story' || story.done || story.i >= STORY.length) return;
-            ch = STORY[story.i];
-            if (ch.sky) chapterSky = ch.sky;
+            ch = null; chapterSky = null; bellMarks = []; bellItems = [];
+            if (settings.mode !== 'story') return;
+            lvlIdx = clamp(lvlIdx, 0, LEVELS.length - 1);
+            ch = LEVELS[lvlIdx];
+            chapterSky = ch.sky;
             if (ch.mod) {
                 var m = {};
                 for (var k in diff) m[k] = diff[k];
                 for (var mk in ch.mod) m[mk] = ch.mod[mk];
                 diff = m;
             }
+            if (ch.bells) {
+                var span = ch.obj.run ? ch.obj.run * 40 : 2600;
+                for (var bi = 1; bi <= ch.bells; bi++) bellMarks.push(Math.round(span * bi / (ch.bells + 1)));
+            }
+        }
+        /* Unlocks the next level only when clearing the frontier level;
+           replays just update records. */
+        function recordClear() {
+            if (score > (prog.best[ch.id] || 0)) prog.best[ch.id] = score;
+            if (chProg.bells > (prog.bells[ch.id] || 0)) prog.bells[ch.id] = chProg.bells;
+            var advance = lvlIdx === prog.lvl && !prog.done;
+            if (ch.finale) prog.done = true;
+            if (advance && !ch.finale) prog.lvl = Math.min(prog.lvl + 1, LEVELS.length - 1);
+            saveProg();
+            grantAch('first_clear');
+            if (worldCleared(0)) grantAch('sakura_done');
+            if (worldCleared(1)) grantAch('night_done');
+            if (ch.finale) grantAch('story_done');
+            if (bellsTotal() >= 10) grantAch('bells_10');
+            if (bellsMax() > 0 && bellsTotal() >= bellsMax()) grantAch('bells_all');
+            if (score >= 500) grantAch('score_500');
+            return advance;
         }
 
         function newPetal(x) { return { x: x, y: rand(-10, GROUND - 20), vx: rand(-0.6, -0.2), vy: rand(0.15, 0.45), ph: rand(0, 6.28) }; }
@@ -352,7 +467,7 @@
             obstacles = []; fishes = []; popups = [];
             speed = diff.start; distance = 0; score = 0; bonus = 0; flashUntil = 0; frame = 0; runFrames = 0;
             nextMilestone = 100; newRecord = false;
-            chProg = { fish: 0 };
+            chProg = { fish: 0, bells: 0 };
             storyApply();
             seedScenery();
         }
@@ -390,12 +505,16 @@
             ];
         }
 
+        function pickW(wts) {
+            var t = wts[0] + wts[1] + wts[2], r = Math.random() * t;
+            return r < wts[0] ? 0 : r < wts[0] + wts[1] ? 1 : 2;
+        }
         function spawnObstacle() {
             if (score > diff.crowsAfter && Math.random() < 0.3) {
                 // y = sprite top; hitbox is the 8px body band 8px below. low = jump, mid = duck, high = harmless.
                 var heights = [GROUND - 18, GROUND - 34, GROUND - 70];
                 var img = IMG.crow1;
-                obstacles.push({ type: 'crow', x: W + 10, y: heights[Math.floor(Math.random() * 3)], w: img.width, h: img.height, extra: rand(0.4, 1.2) });
+                obstacles.push({ type: 'crow', x: W + 10, y: heights[pickW(diff.crowH || [1, 1, 1])], w: img.width, h: img.height, extra: rand(0.4, 1.2) });
                 return;
             }
             var maxGroup = speed > 9 ? 3 : speed > 7 ? 2 : 1;
@@ -406,7 +525,7 @@
                 obstacles.push({ type: 'cuke', img: im, x: x, y: GROUND - im.height + 2, w: im.width, h: im.height });
                 x += im.width + 4;
             }
-            if (Math.random() < 0.35) {
+            if (Math.random() < (diff.fishRate || 0.35)) {
                 var fi = IMG.fish;
                 fishes.push({ x: x - (x - W) / 2 - fi.width / 2, y: GROUND - 70 - rand(0, 20), w: fi.width, h: fi.height, t: 0 });
             }
@@ -489,6 +608,11 @@
                 }
             }
 
+            if (ch && bellMarks.length && distance >= bellMarks[0]) {
+                bellMarks.shift();
+                bellItems.push({ x: W + 10, y: GROUND - 62 - rand(0, 18), w: IMG.bell.width, h: IMG.bell.height, t: 0 });
+            }
+
             var boxes = catBoxes();
             for (var i = obstacles.length - 1; i >= 0; i--) {
                 var o = obstacles[i];
@@ -509,10 +633,28 @@
                 for (var c = 0; c < boxes.length; c++) {
                     if (hit(boxes[c], fb)) {
                         bonus += 25;
+                        prog.fish++;
+                        saveProg();
+                        if (prog.fish >= 25) grantAch('fish_25');
                         if (ch) chProg.fish++;
-                        popups.push({ x: fi.x, y: fb.y, t: 0 });
+                        popups.push({ x: fi.x, y: fb.y, t: 0, txt: '+25' });
                         fishes.splice(f, 1);
                         sfx.fish();
+                        break;
+                    }
+                }
+            }
+            for (var bi = bellItems.length - 1; bi >= 0; bi--) {
+                var be = bellItems[bi];
+                be.x -= speed; be.t++;
+                if (be.x + be.w < -10) { bellItems.splice(bi, 1); continue; }
+                var bb = { x: be.x, y: be.y + Math.sin(be.t / 8) * 3, w: be.w, h: be.h };
+                for (var bc = 0; bc < boxes.length; bc++) {
+                    if (hit(boxes[bc], bb)) {
+                        chProg.bells++;
+                        popups.push({ x: be.x, y: bb.y, t: 0, txt: 'BELL' });
+                        bellItems.splice(bi, 1);
+                        sfx.point();
                         break;
                     }
                 }
@@ -520,57 +662,88 @@
             popups.forEach(function (p) { p.t++; p.y -= 0.6; });
             popups = popups.filter(function (p) { return p.t < 40; });
 
-            if (ch && ((ch.obj.run && score >= ch.obj.run) || (ch.obj.fish && chProg.fish >= ch.obj.fish))) chapterClear();
+            if (ch && ((ch.obj.run && score >= ch.obj.run) || (ch.obj.fish && chProg.fish >= ch.obj.fish))) levelClear();
         }
 
-        /* Chapter done — freeze the run behind a story card, then either
-           advance to the next chapter or roll the ending. */
-        function chapterClear() {
+        /* Level done — record it, grant achievements, then either advance to
+           the next level card, roll the ending, or return to the map. */
+        function levelClear() {
             var cleared = ch;
             sfx.point();
-            if (cleared.finale || story.i >= STORY.length - 1) {
-                story.done = true;
-                saveStory();
-                state = 'story';
+            var advance = recordClear();
+            state = 'story';
+            if (cleared.finale || prog.done) {
                 updateButtons();
                 showCard(endingCard());
-            } else {
-                story.i++;
-                saveStory();
+            } else if (advance) {
+                lvlIdx = prog.lvl;
                 reset();
                 state = 'story';
                 updateButtons();
-                showCard(chapterCard('Chapter complete — ' + cleared.t, ch));
+                showCard(levelCard('Level clear — ' + cleared.t));
+            } else {
+                reset();
+                state = 'story';
+                updateButtons();
+                showCard(mapCard('Level clear — ' + cleared.t));
             }
             draw();
         }
         function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
-        function chapterCard(heading, chapter) {
-            var o = chapter.obj.run
-                ? 'Survive ' + chapter.obj.run + ' points of trail'
-                : 'Catch ' + chapter.obj.fish + ' fish before the chapter ends';
+        function levelCard(heading) {
+            var w = WORLDS[ch.w];
+            var o = ch.obj.run
+                ? 'Survive ' + ch.obj.run + ' points of trail'
+                : 'Catch ' + ch.obj.fish + ' fish';
+            if (ch.bells) o += ' · ' + ch.bells + ' hidden bell' + (ch.bells > 1 ? 's' : '');
             return '<div class="nr-card-head"><h3>' + esc(heading) + '</h3></div>' +
-                '<div class="nr-story"><div class="nr-story-ch">Chapter ' + (story.i + 1) + ' of ' + STORY.length + '</div>' +
-                '<h4>' + esc(chapter.t) + '</h4><p>' + esc(chapter.d) + '</p>' +
+                '<div class="nr-story"><div class="nr-story-ch">' + esc(w.n) + ' — Level ' + (lvlIdx + 1) + ' of ' + LEVELS.length + '</div>' +
+                '<h4>' + esc(ch.t) + '</h4><p>' + esc(ch.d) + '</p>' +
                 '<div class="nr-story-obj">Objective: ' + esc(o) + '</div>' +
-                '<div class="nr-story-btns"><button type="button" class="nr-btn nr-btn-acc" data-run>Run</button></div></div>';
+                '<div class="nr-story-btns"><button type="button" class="nr-btn nr-btn-acc" data-run>Run</button>' +
+                '<button type="button" class="nr-btn" data-map>Journey map</button></div></div>';
+        }
+        /* Level select — locked / unlocked / cleared with best score + bells,
+           plus stats and the achievement list. */
+        function mapCard(heading) {
+            var html = '<div class="nr-card-head"><h3>' + esc(heading || 'Journey map') + '</h3><button type="button" class="nr-icon" data-close aria-label="Close">' + ICONS.close + '</button></div>';
+            for (var w = 0; w < WORLDS.length; w++) {
+                html += '<div class="nr-world"><div class="nr-world-name">' + esc(WORLDS[w].n) + '</div><div class="nr-lvls">';
+                for (var i = w * 4; i < w * 4 + 4; i++) {
+                    var l = LEVELS[i];
+                    var unlocked = prog.done || i <= prog.lvl;
+                    var done = unlocked && (prog.best[i] | 0) > 0;
+                    var st = !unlocked ? 'lock' : done ? 'done' : 'open';
+                    var meta = st === 'lock' ? 'Locked' : (done ? (prog.best[i] | 0) + ' pts' : 'New');
+                    if (l.bells) meta += ' · ' + Math.min(prog.bells[i] | 0, l.bells) + '/' + l.bells + ' bells';
+                    html += '<button type="button" class="nr-lvl nr-' + st + '" data-lvl="' + i + '"' + (unlocked ? '' : ' disabled') + '>' +
+                        '<b>' + (i + 1) + '. ' + esc(l.t) + '</b><span>' + esc(meta) + '</span></button>';
+                }
+                html += '</div></div>';
+            }
+            html += '<div class="nr-stats">Bells ' + bellsTotal() + '/' + bellsMax() + ' · Fish ' + prog.fish + ' · Achievements ' + prog.ach.length + '/' + ACH.length + '</div>';
+            html += '<div class="nr-achs">' + ACH.map(function (a) {
+                var has = achHas(a.id);
+                return '<div class="nr-ach' + (has ? '' : ' nr-ach-off') + '"><b>' + (has ? '★' : '☆') + ' ' + esc(a.n) + '</b><span>' + esc(a.d) + '</span></div>';
+            }).join('') + '</div>';
+            return html;
         }
         function endingCard() {
             return '<div class="nr-card-head"><h3>' + esc(STORY_END.t) + '</h3></div>' +
                 '<div class="nr-story"><div class="nr-story-ch">Final score ' + pad5(score) + '</div>' +
                 '<p>' + esc(STORY_END.d) + '</p>' +
-                '<div class="nr-story-obj">Story complete — the trail is yours now.</div>' +
+                '<div class="nr-story-obj">Journey complete — every level is open for replay.</div>' +
                 '<div class="nr-story-btns">' +
                 '<button type="button" class="nr-btn nr-btn-acc" data-end="epilogue">Keep running</button>' +
-                '<button type="button" class="nr-btn" data-end="replay">Journey again</button>' +
+                '<button type="button" class="nr-btn" data-map>Journey map</button>' +
                 '<button type="button" class="nr-btn" data-end="endless">Endless mode</button>' +
                 '</div></div>';
         }
-        function showCard(html) {
-            cardMode = 'story';
+        function showCard(html, mode) {
+            cardMode = mode || 'story';
             card.innerHTML = html;
             panel.hidden = false;
-            var first = card.querySelector('button');
+            var first = card.querySelector('button:not([data-close])');
             if (first) first.focus({ preventScroll: true });
         }
         function dismissCard() { cardMode = 'settings'; closePanel(); }
@@ -587,15 +760,22 @@
                 reset();
                 updateButtons(); draw();
             } else {
-                story = { i: 0, done: false };
-                saveStory();
+                // replay: start the journey over — records and unlocks stay
+                lvlIdx = 0;
                 dismissCard();
                 reset();
                 state = 'story';
                 updateButtons();
-                showCard(chapterCard('A new journey', ch));
+                showCard(levelCard('A new journey'));
                 draw();
             }
+        }
+        function playLevel(i) {
+            lvlIdx = i;
+            dismissCard();
+            reset();
+            state = 'ready';
+            updateButtons(); draw();
         }
 
         function gameOver() {
@@ -622,13 +802,15 @@
         function draw() {
             if (!state) return;
             ctx.clearRect(0, 0, W, H);
-            var night = (chapterSky || settings.sky) === 'night';
-            if (night) {
+            var env = chapterSky || settings.sky;
+            var night = env === 'night', dusk = env === 'dusk';
+            if (night || dusk) {
                 var g = ctx.createLinearGradient(0, 0, 0, H);
-                g.addColorStop(0, '#0a0d24'); g.addColorStop(1, '#1d1030');
+                if (night) { g.addColorStop(0, '#0a0d24'); g.addColorStop(1, '#1d1030'); }
+                else { g.addColorStop(0, '#2b1030'); g.addColorStop(0.7, '#57204a'); g.addColorStop(1, '#8a3a4e'); }
                 ctx.fillStyle = g;
                 ctx.fillRect(0, 0, W, H);
-                blit(IMG.moon, W - 70, 34);
+                blit(night ? IMG.moon : IMG.sun, W - 76, night ? 34 : 28);
             }
             if (settings.effects) {
                 if (night) {
@@ -639,7 +821,7 @@
                     });
                 }
                 clouds.forEach(function (c) { if (c.x < W) blit(IMG.cloud, c.x, c.y); });
-                ctx.fillStyle = 'rgba(255,122,149,0.75)';
+                ctx.fillStyle = dusk ? 'rgba(255,154,92,0.75)' : 'rgba(255,122,149,0.75)';
                 petals.forEach(function (p) {
                     if (p.x > W) return;
                     ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.sin(p.ph) > 0 ? 4 : 2, 2);
@@ -652,6 +834,7 @@
             specks.forEach(function (s) { if (s.x < W) ctx.fillRect(Math.round(s.x), Math.round(s.y), s.w, 2); });
 
             fishes.forEach(function (f) { blit(IMG.fish, f.x, f.y + Math.sin(f.t / 8) * 3); });
+            bellItems.forEach(function (b) { blit(IMG.bell, b.x, b.y + Math.sin(b.t / 8) * 3); });
             obstacles.forEach(function (o) {
                 blit(o.type === 'crow' ? (Math.floor(frame / 10) % 2 ? IMG.crow2 : IMG.crow1) : o.img, o.x, o.y);
             });
@@ -660,7 +843,7 @@
             blit(spr, CAT_X, GROUND - cat.y - (spr.height - 2 * (spr.pad || 0)) + 2);
 
             popups.forEach(function (p) {
-                text('+25', Math.round(p.x), Math.round(p.y), 8, 'rgba(255,209,102,' + (1 - p.t / 40).toFixed(2) + ')');
+                text(p.txt || '+25', Math.round(p.x), Math.round(p.y), 8, 'rgba(255,209,102,' + (1 - p.t / 40).toFixed(2) + ')');
             });
 
             var blink = frame < flashUntil && Math.floor(frame / 8) % 2 === 0;
@@ -671,7 +854,8 @@
                 var objTxt = ch.obj.run
                     ? Math.min(score, ch.obj.run) + '/' + ch.obj.run
                     : 'FISH ' + Math.min(chProg.fish, ch.obj.fish) + '/' + ch.obj.fish;
-                text('CH' + (story.i + 1) + ' ' + objTxt, 8, H - 12, 6, '#b9929f');
+                if (ch.bells) objTxt += ' B' + Math.min(chProg.bells, ch.bells) + '/' + ch.bells;
+                text('L' + (lvlIdx + 1) + ' ' + objTxt, 8, H - 12, 6, '#b9929f');
             }
 
             var tap = root.classList.contains('nr-has-touch');
@@ -789,12 +973,14 @@
         }
         function renderPanel() {
             var skins = '<div class="nr-seg" data-setting="skin">' + Object.keys(SKINS).map(function (k) {
-                return '<button type="button" class="nr-swatch" data-value="' + k + '" title="' + SKINS[k].label + '" aria-label="' + SKINS[k].label + ' cat" aria-pressed="' + (settings.skin === k) + '" style="--sw:' + SKINS[k].x + ';background:' + SKINS[k].x + '"></button>';
+                var locked = skinLocked(k);
+                var req = locked ? achDef(SKINS[k].req) : null;
+                return '<button type="button" class="nr-swatch' + (locked ? ' nr-locked' : '') + '" data-value="' + k + '" title="' + SKINS[k].label + (req ? ' — locked: ' + req.d : '') + '" aria-label="' + SKINS[k].label + ' cat' + (req ? ' (locked)' : '') + '" aria-pressed="' + (settings.skin === k) + '" style="--sw:' + SKINS[k].x + ';background:' + SKINS[k].x + '"></button>';
             }).join('') + '</div>';
             card.innerHTML =
                 '<div class="nr-card-head"><h3>Neko Run settings</h3><button type="button" class="nr-icon" data-close aria-label="Close settings">' + ICONS.close + '</button></div>' +
                 '<div class="nr-row"><span>Game mode<small>Story: chapters &amp; an ending &middot; Endless: never stops</small></span>' + seg('mode', [['story', 'Story'], ['endless', 'Endless']], settings.mode) + '</div>' +
-                (settings.mode === 'story' ? '<div class="nr-row"><span>Story progress<small>' + (story.done ? 'Finished — the fish came home' : 'Chapter ' + (story.i + 1) + ' of ' + STORY.length) + '</small></span><button type="button" class="nr-btn" data-story-reset>' + (story.done ? 'Replay' : 'Restart') + '</button></div>' : '') +
+                (settings.mode === 'story' ? '<div class="nr-row"><span>Journey<small>' + (prog.done ? 'Story complete — all levels open' : 'Level ' + (prog.lvl + 1) + ' of ' + LEVELS.length) + ' · ' + bellsTotal() + '/' + bellsMax() + ' bells · ' + prog.ach.length + '/' + ACH.length + ' achievements</small></span><button type="button" class="nr-btn" data-map>Journey map</button></div>' : '') +
                 '<div class="nr-row"><span>Sound</span>' + sw('sound', settings.sound) + '</div>' +
                 '<div class="nr-row"><span>Volume</span><input class="nr-range" type="range" min="0" max="100" step="5" value="' + settings.volume + '" data-setting="volume" aria-label="Volume"></div>' +
                 '<div class="nr-row"><span>Difficulty<small>Starts with your next run</small></span>' + seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], settings.difficulty) + '</div>' +
@@ -819,20 +1005,24 @@
             if (panel.hidden) return;
             if (cardMode === 'story') return; // story cards only close via their buttons
             panel.hidden = true;
+            if (cardMode === 'map' && state === 'story') state = 'ready';
+            cardMode = 'settings';
             canvas.focus({ preventScroll: true });
             draw();
         }
         function applySetting(name, value) {
             if (name === 'mode' && value === settings.mode) return;
+            if (name === 'skin' && skinLocked(value)) { toast('Locked — ' + (achDef(SKINS[value].req) || {}).d); return; }
             settings[name] = value;
             saveSettings();
             if (name === 'skin') buildSprites();
             if (name === 'difficulty' && state !== 'running' && state !== 'paused') reset();
             if (name === 'mode') {
                 if (value === 'story') {
+                    lvlIdx = prog.done ? lvlIdx : Math.min(prog.lvl, LEVELS.length - 1);
                     reset();
                     state = 'story';
-                    showCard(story.done ? endingCard() : chapterCard(story.i ? 'Story continues' : 'Story mode', ch));
+                    showCard(prog.done ? endingCard() : levelCard(prog.lvl ? 'The journey continues' : 'Story mode'));
                 } else {
                     reset();
                     if (!panel.hidden && cardMode === 'settings') renderPanel();
@@ -860,16 +1050,8 @@
                 checkUpdates(true);
                 return;
             }
-            if (t.hasAttribute('data-story-reset')) {
-                story = { i: 0, done: false };
-                saveStory();
-                reset();
-                state = 'story';
-                updateButtons();
-                showCard(chapterCard('Story mode', ch));
-                draw();
-                return;
-            }
+            if (t.hasAttribute('data-map')) { showCard(mapCard(), 'map'); return; }
+            if (t.hasAttribute('data-lvl')) { playLevel(parseInt(t.getAttribute('data-lvl'), 10)); return; }
             if (t.hasAttribute('data-reset')) {
                 if (window.confirm('Reset all Neko Run high scores?')) {
                     Object.keys(DIFFICULTY).forEach(function (d) { try { localStorage.removeItem(hiKey(d)); } catch (err) { /* ignore */ } });
@@ -1067,9 +1249,15 @@
         applyTouch();
         updateButtons();
         layout();
-        if (settings.mode === 'story' && !story.done && ch) {
-            state = 'story';
-            showCard(chapterCard(story.i ? 'Story continues' : 'Story mode', ch));
+        if (settings.mode === 'story') {
+            lvlIdx = Math.min(prog.lvl, LEVELS.length - 1);
+            if (prog.done) {
+                state = 'story';
+                showCard(endingCard());
+            } else if (ch) {
+                state = 'story';
+                showCard(levelCard(prog.lvl ? 'The journey continues' : 'Story mode'));
+            }
         }
         checkUpdates();
         if (document.fonts && document.fonts.load) document.fonts.load('12px "Press Start 2P"').then(draw, draw);
@@ -1089,7 +1277,7 @@
             state: function () {
                 return {
                     state: state, score: score, fullscreen: realFs(), runSeconds: runFrames / 60,
-                    chapter: ch ? story.i + 1 : null, storyDone: !!story.done, update: updateInfo
+                    level: ch ? lvlIdx + 1 : null, storyDone: !!prog.done, update: updateInfo
                 };
             }
         };
