@@ -1,6 +1,6 @@
 # Neko Run
 
-A Chrome-dino style pixel cat runner by the Nekomo community. Dodge cucumbers and crows, grab fish, and chase a high score.
+A Chrome-dino style pixel cat runner by the Nekomo community. Dodge cucumbers and crows, grab fish, chase a high score — or play the full story journey across three worlds.
 
 The same game runs on the [Nekomo website 404 page](https://nekomoapp.netlify.app/404) (open any missing page), as a Windows / Linux desktop app, and as an Android app.
 
@@ -10,16 +10,11 @@ Grab the latest build from [Releases](https://github.com/Nekomo-App/Neko-Run/rel
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| Windows (installer) | `Neko-Run-Setup-<version>.exe` | Start menu + desktop shortcut. Unsigned, so SmartScreen may ask: *More info → Run anyway* |
-| Windows (portable) | `Neko-Run-<version>-portable.exe` | No install, just run it |
-| Android | `Neko-Run-<version>.apk` | Android 7.0+. Allow *Install unknown apps* for your browser / file manager |
-| Linux (AppImage) | `Neko-Run-<version>-x86_64.AppImage` | `chmod +x` it and run |
-| Windows (zip) | `Neko-Run-<version>-win.zip` | Unzip anywhere and run `Neko Run.exe` |
-| Linux (Debian/Ubuntu) | `neko-run_<version>_amd64.deb` | `sudo apt install ./neko-run_<version>_amd64.deb` |
-| Linux (Fedora/openSUSE) | `neko-run-<version>.x86_64.rpm` | `sudo dnf install ./neko-run-<version>.x86_64.rpm` |
+| Android | `Neko-Run-<version>-android.apk` | Android 7.0+. Allow *Install unknown apps* for your browser / file manager |
+| Windows (zip) | `Neko-Run-<version>-win.zip` | Unzip anywhere and run `Neko Run.exe`. Unsigned, so SmartScreen may ask: *More info → Run anyway* |
 | Linux (tarball) | `Neko-Run-<version>-linux-x64.tar.gz` | Extract and run `neko-run` |
 
-`SHA256SUMS.txt` in each release lists the checksum of every file.
+`SHA256SUMS.txt` in each release lists the checksum of every file. All builds are currently unsigned (see *Building* to sign the APK yourself).
 
 Website page: https://nekomoapp.netlify.app/neko-run
 
@@ -45,11 +40,37 @@ The npm package and the image version follow `web/package.json`. Keep it in step
 | Full screen | F (or F11 in the desktop app) | Full screen button |
 | Settings | gear button, Esc closes | gear button |
 
-Fish are worth +25. On the website the game switches to full screen by itself after about 12 seconds of play (you can turn that off in settings).
+Fish are worth +25 (+5 kibble). On the website the game switches to full screen by itself after about 12 seconds of play (you can turn that off in settings).
+
+### Story mode — the journey
+
+Story mode is a 12-level journey across three worlds: **Sakura Fields** → **Night Forest** → **Dawn Shrine** → *The Dawn Gate* finale. Each level has its own narrative card, objective (survive a distance, catch fish), and difficulty tweaks — tighter gaps, earlier and lower-flying crows, faster acceleration, new environments (day / night / dusk).
+
+- Golden **bells** are hidden at fixed distance marks in most levels — grab them on replays
+- The **Journey map** shows every level as locked / new / cleared with your best score and bells
+- Finishing the story gives a real ending, then you can keep running in the endless epilogue, replay the journey, or switch to Endless mode
+- **8 achievements** (with toasts) and **2 unlockable skins** are tied to progress
+
+Endless mode is still there — pick it in Settings → Game mode.
+
+### Customization
+
+Open Settings → Cat → **Customize** for a live preview of your runner:
+
+- **Characters:** Neko (default) and Mochi (unlocked by clearing a level) — each with a full sprite set
+- **Skins:** Snow, Sakura, Ginger, Smoke, Midnight, plus Ember and Spirit unlocked through achievements
+- **Accessories:** cap, headband, pack, bow, headphones, shades, crown, halo — free, bought with **kibble** (earned from fish, bells, and level clears), or achievement-locked
+- **Extras:** run animation (Classic / Bounce) and trail (None / Paws / Sparkle)
+
+Everything you equip is saved on the device.
+
+### Updates
+
+The game checks GitHub releases in the background (every 6 hours, cached) and badges the settings gear when a newer release is out. Settings → Version → *Get update* opens the releases page.
 
 ### Settings
 
-Sound, volume, difficulty (Easy / Normal / Hard, separate high scores), cat colour (Snow, Sakura, Ginger, Smoke, Midnight), sky (Sakura / Night), clouds/petals/stars effects, auto full screen, touch buttons (Auto / On / Off) and a high-score reset. Everything is saved on the device.
+Game mode (Story / Endless), journey progress + map, sound, volume, difficulty (Easy / Normal / Hard, separate high scores), cat customization, sky (Sakura / Night), clouds/petals/stars effects, auto full screen, touch buttons (Auto / On / Off), version + update check, and a high-score reset. Everything is saved on the device.
 
 ## Project layout
 
