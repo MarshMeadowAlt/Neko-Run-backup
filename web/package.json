@@ -1,6 +1,6 @@
 {
   "name": "@nekomo-app/neko-run",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Neko Run - the embeddable pixel cat runner game from the Nekomo community (no dependencies)",
   "main": "neko-run.js",
   "browser": "neko-run.js",

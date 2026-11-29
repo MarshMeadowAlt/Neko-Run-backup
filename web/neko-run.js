@@ -23,7 +23,25 @@
     };
     var DEFAULTS = {
         sound: true, volume: 60, difficulty: 'normal', skin: 'white', sky: 'sakura',
-        effects: true, autoFullscreen: true, touch: 'auto'
+        effects: true, autoFullscreen: true, touch: 'auto', mode: 'story'
+    };
+    var GAME_VERSION = '1.1.0';
+    var REPO = 'Nekomo-App/Neko-Run';
+
+    /* Story mode — six chapters, each with its own beat + objective, then an
+       ending. obj: {run: score points} or {fish: count}. mod tweaks the
+       difficulty table for that chapter only. */
+    var STORY = [
+        { t: 'The Stolen Fish', d: 'A crow snatched the last fish off the market stall and flew east. You saw which way it went. Run.', obj: { run: 250 } },
+        { t: 'Petal Fields', d: 'The trail crosses the sakura fields. Pink snow everywhere — keep your eyes on the path, not the petals.', obj: { run: 300 } },
+        { t: 'Hungry Work', d: 'All this chasing burns through dinner fast. Grab 5 fish on the way — no hero runs on an empty stomach.', obj: { fish: 5 } },
+        { t: 'Dusk Branches', d: 'More crows join in — the thief has friends. They fly low here. Mind your head and keep moving.', obj: { run: 350 }, mod: { crowsAfter: 40 } },
+        { t: 'Night Forest', d: 'The forest swallows the light. Stars out, crows bold. Nearly there — the shrine gate is close.', obj: { run: 400 }, sky: 'night', mod: { crowsAfter: 30 } },
+        { t: 'The Dawn Gate', d: 'There! Perched on the old shrine gate, fish still in its beak. One last sprint, little cat.', obj: { run: 350 }, sky: 'night', mod: { crowsAfter: 30, accel: 0.002 }, finale: true }
+    ];
+    var STORY_END = {
+        t: 'Fish Returned',
+        d: 'You leap the gate stones and pull the fish clean from the crow\'s beak as the sun comes up over the shrine. The market cat splits it with you for breakfast. Worth every cucumber. THE END.'
     };
     var BASE_PALETTE = {
         c: '#e5395f', y: '#ffd166', '*': '#ff5c7a',
@@ -157,7 +175,18 @@
         '.nr-btn{padding:6px 12px;border-radius:9px;cursor:pointer;border:1px solid rgba(255,92,122,.3);background:rgba(255,92,122,.08);color:#f7ecf0;font:500 .78rem Inter,system-ui,sans-serif;}',
         '.nr-btn:hover{border-color:rgba(255,92,122,.6);}',
         '.nr-keys{margin-top:8px;font-size:.72rem;color:#b9929f;line-height:1.7;}',
-        '.nr-keys kbd{font-family:inherit;padding:0 6px;border-radius:5px;border:1px solid rgba(255,92,122,.2);background:rgba(255,92,122,.08);color:#f7ecf0;}'
+        '.nr-keys kbd{font-family:inherit;padding:0 6px;border-radius:5px;border:1px solid rgba(255,92,122,.2);background:rgba(255,92,122,.08);color:#f7ecf0;}',
+        '.nr-icon.nr-update{position:relative;border-color:rgba(255,92,122,.65);}',
+        '.nr-icon.nr-update::after{content:"";position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:50%;background:#ff5c7a;box-shadow:0 0 8px rgba(255,92,122,.9);}',
+        '.nr-story{padding:4px 2px;}',
+        '.nr-story-ch{font:500 .68rem Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ff5c7a;margin-bottom:8px;}',
+        '.nr-story h4{margin:0 0 8px;font:600 1.05rem Inter,system-ui,sans-serif;color:#f7ecf0;}',
+        '.nr-story p{margin:0 0 12px;font:.85rem/1.55 Inter,system-ui,sans-serif;color:#cbb3bc;}',
+        '.nr-story-obj{margin:0 0 14px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,92,122,.28);background:rgba(255,92,122,.08);font:500 .78rem Inter,system-ui,sans-serif;color:#ffd9e0;}',
+        '.nr-story-btns{display:flex;flex-wrap:wrap;gap:8px;}',
+        '.nr-btn-acc{background:#ff5c7a;border-color:#ff5c7a;color:#1c0710;font-weight:600;}',
+        '.nr-btn-acc:hover{background:#ff738d;border-color:#ff738d;}',
+        '.nr-btn[disabled]{opacity:.5;cursor:default;}'
     ].join('\n');
 
     var ICONS = {
@@ -293,6 +322,26 @@
         var input = { jump: false, duck: false };
         var autoFsDone = false;
 
+        /* ---- Story progress (persisted per-mount prefix) ---- */
+        var story, ch, chProg, chapterSky, storyEnding = false, cardMode = 'settings', updateInfo = null;
+        try { story = JSON.parse(load(prefix + 'story') || 'null'); } catch (e) { story = null; }
+        if (!story || typeof story.i !== 'number') story = { i: 0, done: false };
+        function saveStory() { store(prefix + 'story', JSON.stringify({ i: story.i, done: story.done })); }
+        /* Applies the active chapter to the freshly-reset run: sky override +
+           one-off difficulty tweaks from ch.mod. */
+        function storyApply() {
+            ch = null; chapterSky = null;
+            if (settings.mode !== 'story' || story.done || story.i >= STORY.length) return;
+            ch = STORY[story.i];
+            if (ch.sky) chapterSky = ch.sky;
+            if (ch.mod) {
+                var m = {};
+                for (var k in diff) m[k] = diff[k];
+                for (var mk in ch.mod) m[mk] = ch.mod[mk];
+                diff = m;
+            }
+        }
+
         function newPetal(x) { return { x: x, y: rand(-10, GROUND - 20), vx: rand(-0.6, -0.2), vy: rand(0.15, 0.45), ph: rand(0, 6.28) }; }
         function reset() {
             state = 'ready';
@@ -303,6 +352,8 @@
             obstacles = []; fishes = []; popups = [];
             speed = diff.start; distance = 0; score = 0; bonus = 0; flashUntil = 0; frame = 0; runFrames = 0;
             nextMilestone = 100; newRecord = false;
+            chProg = { fish: 0 };
+            storyApply();
             seedScenery();
         }
         function seedScenery() {
@@ -458,6 +509,7 @@
                 for (var c = 0; c < boxes.length; c++) {
                     if (hit(boxes[c], fb)) {
                         bonus += 25;
+                        if (ch) chProg.fish++;
                         popups.push({ x: fi.x, y: fb.y, t: 0 });
                         fishes.splice(f, 1);
                         sfx.fish();
@@ -467,6 +519,83 @@
             }
             popups.forEach(function (p) { p.t++; p.y -= 0.6; });
             popups = popups.filter(function (p) { return p.t < 40; });
+
+            if (ch && ((ch.obj.run && score >= ch.obj.run) || (ch.obj.fish && chProg.fish >= ch.obj.fish))) chapterClear();
+        }
+
+        /* Chapter done — freeze the run behind a story card, then either
+           advance to the next chapter or roll the ending. */
+        function chapterClear() {
+            var cleared = ch;
+            sfx.point();
+            if (cleared.finale || story.i >= STORY.length - 1) {
+                story.done = true;
+                saveStory();
+                state = 'story';
+                updateButtons();
+                showCard(endingCard());
+            } else {
+                story.i++;
+                saveStory();
+                reset();
+                state = 'story';
+                updateButtons();
+                showCard(chapterCard('Chapter complete — ' + cleared.t, ch));
+            }
+            draw();
+        }
+        function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+        function chapterCard(heading, chapter) {
+            var o = chapter.obj.run
+                ? 'Survive ' + chapter.obj.run + ' points of trail'
+                : 'Catch ' + chapter.obj.fish + ' fish before the chapter ends';
+            return '<div class="nr-card-head"><h3>' + esc(heading) + '</h3></div>' +
+                '<div class="nr-story"><div class="nr-story-ch">Chapter ' + (story.i + 1) + ' of ' + STORY.length + '</div>' +
+                '<h4>' + esc(chapter.t) + '</h4><p>' + esc(chapter.d) + '</p>' +
+                '<div class="nr-story-obj">Objective: ' + esc(o) + '</div>' +
+                '<div class="nr-story-btns"><button type="button" class="nr-btn nr-btn-acc" data-run>Run</button></div></div>';
+        }
+        function endingCard() {
+            return '<div class="nr-card-head"><h3>' + esc(STORY_END.t) + '</h3></div>' +
+                '<div class="nr-story"><div class="nr-story-ch">Final score ' + pad5(score) + '</div>' +
+                '<p>' + esc(STORY_END.d) + '</p>' +
+                '<div class="nr-story-obj">Story complete — the trail is yours now.</div>' +
+                '<div class="nr-story-btns">' +
+                '<button type="button" class="nr-btn nr-btn-acc" data-end="epilogue">Keep running</button>' +
+                '<button type="button" class="nr-btn" data-end="replay">Journey again</button>' +
+                '<button type="button" class="nr-btn" data-end="endless">Endless mode</button>' +
+                '</div></div>';
+        }
+        function showCard(html) {
+            cardMode = 'story';
+            card.innerHTML = html;
+            panel.hidden = false;
+            var first = card.querySelector('button');
+            if (first) first.focus({ preventScroll: true });
+        }
+        function dismissCard() { cardMode = 'settings'; closePanel(); }
+        function endChoice(kind) {
+            if (kind === 'epilogue') {
+                dismissCard();
+                ch = null; chapterSky = null;
+                state = 'running'; lastT = 0;
+                updateButtons();
+            } else if (kind === 'endless') {
+                settings.mode = 'endless';
+                saveSettings();
+                dismissCard();
+                reset();
+                updateButtons(); draw();
+            } else {
+                story = { i: 0, done: false };
+                saveStory();
+                dismissCard();
+                reset();
+                state = 'story';
+                updateButtons();
+                showCard(chapterCard('A new journey', ch));
+                draw();
+            }
         }
 
         function gameOver() {
@@ -493,7 +622,7 @@
         function draw() {
             if (!state) return;
             ctx.clearRect(0, 0, W, H);
-            var night = settings.sky === 'night';
+            var night = (chapterSky || settings.sky) === 'night';
             if (night) {
                 var g = ctx.createLinearGradient(0, 0, 0, H);
                 g.addColorStop(0, '#0a0d24'); g.addColorStop(1, '#1d1030');
@@ -537,7 +666,13 @@
             var blink = frame < flashUntil && Math.floor(frame / 8) % 2 === 0;
             if (!blink) text(pad5(score), W - 10, 10, 10, '#f7ecf0', 'right');
             if (hi) text('HI ' + pad5(hi), W - 72, 10, 10, '#b9929f', 'right');
-            if (diff !== DIFFICULTY.normal) text(diff.label.toUpperCase(), W - 10, 24, 6, '#b9929f', 'right');
+            if (runDiff !== 'normal') text(diff.label.toUpperCase(), W - 10, 24, 6, '#b9929f', 'right');
+            if (ch && (state === 'running' || state === 'paused')) {
+                var objTxt = ch.obj.run
+                    ? Math.min(score, ch.obj.run) + '/' + ch.obj.run
+                    : 'FISH ' + Math.min(chProg.fish, ch.obj.fish) + '/' + ch.obj.fish;
+                text('CH' + (story.i + 1) + ' ' + objTxt, 8, H - 12, 6, '#b9929f');
+            }
 
             var tap = root.classList.contains('nr-has-touch');
             if (state === 'ready') {
@@ -658,6 +793,8 @@
             }).join('') + '</div>';
             card.innerHTML =
                 '<div class="nr-card-head"><h3>Neko Run settings</h3><button type="button" class="nr-icon" data-close aria-label="Close settings">' + ICONS.close + '</button></div>' +
+                '<div class="nr-row"><span>Game mode<small>Story: chapters &amp; an ending &middot; Endless: never stops</small></span>' + seg('mode', [['story', 'Story'], ['endless', 'Endless']], settings.mode) + '</div>' +
+                (settings.mode === 'story' ? '<div class="nr-row"><span>Story progress<small>' + (story.done ? 'Finished — the fish came home' : 'Chapter ' + (story.i + 1) + ' of ' + STORY.length) + '</small></span><button type="button" class="nr-btn" data-story-reset>' + (story.done ? 'Replay' : 'Restart') + '</button></div>' : '') +
                 '<div class="nr-row"><span>Sound</span>' + sw('sound', settings.sound) + '</div>' +
                 '<div class="nr-row"><span>Volume</span><input class="nr-range" type="range" min="0" max="100" step="5" value="' + settings.volume + '" data-setting="volume" aria-label="Volume"></div>' +
                 '<div class="nr-row"><span>Difficulty<small>Starts with your next run</small></span>' + seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], settings.difficulty) + '</div>' +
@@ -667,10 +804,12 @@
                 (allowFs && !appMode ? '<div class="nr-row"><span>Auto full screen<small>After ~12 seconds of play</small></span>' + sw('autoFullscreen', settings.autoFullscreen) + '</div>' : '') +
                 '<div class="nr-row"><span>Touch buttons</span>' + seg('touch', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], settings.touch) + '</div>' +
                 '<div class="nr-row"><span>Best<small>Easy ' + getHi('easy') + ' &middot; Normal ' + getHi('normal') + ' &middot; Hard ' + getHi('hard') + '</small></span><button type="button" class="nr-btn" data-reset>Reset</button></div>' +
+                '<div class="nr-row"><span>Version<small>' + (updateInfo ? 'v' + GAME_VERSION + ' — v' + updateInfo + ' available' : 'v' + GAME_VERSION + ' &middot; Nekomo-App/Neko-Run') + '</small></span><button type="button" class="nr-btn" ' + (updateInfo ? 'data-update' : 'data-check-update') + '>' + (updateInfo ? 'Get update' : 'Check') + '</button></div>' +
                 '<div class="nr-keys"><kbd>Space</kbd>/<kbd>&uarr;</kbd> jump (hold = higher) &middot; <kbd>&darr;</kbd> duck &middot; <kbd>P</kbd> pause &middot; <kbd>F</kbd> full screen &middot; <kbd>M</kbd> mute &middot; <kbd>Esc</kbd> close</div>';
         }
         function openPanel() {
             pause();
+            cardMode = 'settings';
             renderPanel();
             panel.hidden = false;
             var first = card.querySelector('input,button:not([data-close])');
@@ -678,15 +817,27 @@
         }
         function closePanel() {
             if (panel.hidden) return;
+            if (cardMode === 'story') return; // story cards only close via their buttons
             panel.hidden = true;
             canvas.focus({ preventScroll: true });
             draw();
         }
         function applySetting(name, value) {
+            if (name === 'mode' && value === settings.mode) return;
             settings[name] = value;
             saveSettings();
             if (name === 'skin') buildSprites();
             if (name === 'difficulty' && state !== 'running' && state !== 'paused') reset();
+            if (name === 'mode') {
+                if (value === 'story') {
+                    reset();
+                    state = 'story';
+                    showCard(story.done ? endingCard() : chapterCard(story.i ? 'Story continues' : 'Story mode', ch));
+                } else {
+                    reset();
+                    if (!panel.hidden && cardMode === 'settings') renderPanel();
+                }
+            }
             if (name === 'touch') { applyTouch(); layout(); }
             updateButtons();
             draw();
@@ -695,6 +846,30 @@
             var t = e.target.closest('button');
             if (!t) return;
             if (t.hasAttribute('data-close')) { closePanel(); return; }
+            if (t.hasAttribute('data-run')) {
+                dismissCard();
+                state = 'ready';
+                updateButtons(); draw();
+                return;
+            }
+            if (t.hasAttribute('data-end')) { endChoice(t.getAttribute('data-end')); return; }
+            if (t.hasAttribute('data-update')) { openUpdate(); return; }
+            if (t.hasAttribute('data-check-update')) {
+                t.textContent = '…';
+                t.disabled = true;
+                checkUpdates(true);
+                return;
+            }
+            if (t.hasAttribute('data-story-reset')) {
+                story = { i: 0, done: false };
+                saveStory();
+                reset();
+                state = 'story';
+                updateButtons();
+                showCard(chapterCard('Story mode', ch));
+                draw();
+                return;
+            }
             if (t.hasAttribute('data-reset')) {
                 if (window.confirm('Reset all Neko Run high scores?')) {
                     Object.keys(DIFFICULTY).forEach(function (d) { try { localStorage.removeItem(hiKey(d)); } catch (err) { /* ignore */ } });
@@ -734,6 +909,7 @@
             btn.pause.innerHTML = paused ? ICONS.play : ICONS.pause;
             btn.pause.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
             btn.pause.hidden = !(state === 'running' || paused);
+            btn.settings.classList.toggle('nr-update', !!updateInfo);
         }
         function toggleMute() {
             if (!settings.sound || settings.volume <= 0) { settings.sound = true; if (settings.volume <= 0) settings.volume = 60; }
@@ -769,6 +945,11 @@
             updateButtons();
         }
 
+        // Android WebView/IME-delivered key events carry only e.key (e.code is ''),
+        // so every control is matched on both e.code and e.key.
+        function isJumpKey(e) { return e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.key === ' ' || e.key === 'Spacebar' || e.key === 'ArrowUp' || e.key === 'Up' || e.key === 'w' || e.key === 'W' || e.key === 'Enter'; }
+        function isDuckKey(e) { return e.code === 'ArrowDown' || e.code === 'KeyS' || e.key === 'ArrowDown' || e.key === 'Down' || e.key === 's' || e.key === 'S'; }
+
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape') {
                 if (!panel.hidden) { closePanel(); e.preventDefault(); return; }
@@ -776,26 +957,26 @@
             }
             if (e.ctrlKey || e.metaKey || e.altKey || blocked(e) || !inView()) return;
             var focused = document.activeElement === canvas || root.contains(document.activeElement);
-            var arrow = e.code === 'ArrowUp' || e.code === 'ArrowDown';
+            var arrow = e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Up' || e.key === 'Down';
             if (arrow && state !== 'running' && !focused && !isFs()) return;
-            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+            if (isJumpKey(e)) {
                 e.preventDefault();
                 if (!e.repeat) pressJump();
-            } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+            } else if (isDuckKey(e)) {
                 e.preventDefault();
                 input.duck = true;
                 maybeAutoFs();
-            } else if (e.code === 'KeyP') {
+            } else if (e.code === 'KeyP' || e.key === 'p' || e.key === 'P') {
                 if (state === 'running') pause(); else if (state === 'paused') resume();
-            } else if (e.code === 'KeyF' && allowFs && (!appMode || opts.desktop)) {
+            } else if ((e.code === 'KeyF' || e.key === 'f' || e.key === 'F') && allowFs && (!appMode || opts.desktop)) {
                 toggleFs();
-            } else if (e.code === 'KeyM') {
+            } else if (e.code === 'KeyM' || e.key === 'm' || e.key === 'M') {
                 toggleMute();
             }
         });
         document.addEventListener('keyup', function (e) {
-            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') input.jump = false;
-            if (e.code === 'ArrowDown' || e.code === 'KeyS') input.duck = false;
+            if (isJumpKey(e)) input.jump = false;
+            if (isDuckKey(e)) input.duck = false;
         });
 
         canvas.addEventListener('pointerdown', function (e) {
@@ -826,6 +1007,47 @@
             el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         });
 
+        /* ---------- GitHub update checker ---------- */
+        /* Semver-ish compare: is tag a newer than b? */
+        function newer(a, b) {
+            var pa = String(a).split('.'), pb = String(b).split('.');
+            for (var i = 0; i < 3; i++) { var x = pa[i] | 0, y = pb[i] | 0; if (x !== y) return x > y; }
+            return false;
+        }
+        /* Polls the releases API (max once per 6h unless forced) and flags the
+           settings gear + a "Get update" button when a newer tag exists. */
+        function checkUpdates(force) {
+            try {
+                var t = parseInt(load(prefix + 'upd_t') || '0', 10);
+                var cached = load(prefix + 'upd_v');
+                if (!force && Date.now() - t < 6 * 3600 * 1000) {
+                    if (cached && newer(cached, GAME_VERSION)) { updateInfo = cached; updateButtons(); }
+                    return;
+                }
+                if (typeof fetch !== 'function') return;
+                fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+                    .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+                    .then(function (d) {
+                        store(prefix + 'upd_t', String(Date.now()));
+                        var v = String(d.tag_name || d.name || '').replace(/^v/i, '');
+                        if (v) store(prefix + 'upd_v', v);
+                        if (v && newer(v, GAME_VERSION)) { updateInfo = v; updateButtons(); }
+                        if (!panel.hidden && cardMode === 'settings') renderPanel();
+                    }).catch(function () { /* offline or rate-limited — try later */ });
+            } catch (e) { /* no storage/fetch — skip */ }
+        }
+        function openUpdate() {
+            var url = 'https://github.com/' + REPO + '/releases/latest';
+            var isAndroid = document.documentElement.getAttribute('data-platform') === 'android';
+            if (!isAndroid) {
+                try { window.open(url, '_blank', 'noopener'); } catch (e) { /* ignore */ }
+            } else {
+                /* Android WebView ignores window.open — navigating lets the
+                   shell intercept and hand the link to the real browser. */
+                location.href = url;
+            }
+        }
+
         /* ---------- Loop ---------- */
         var lastT = 0, acc = 0;
         function loop(t) {
@@ -845,6 +1067,11 @@
         applyTouch();
         updateButtons();
         layout();
+        if (settings.mode === 'story' && !story.done && ch) {
+            state = 'story';
+            showCard(chapterCard(story.i ? 'Story continues' : 'Story mode', ch));
+        }
+        checkUpdates();
         if (document.fonts && document.fonts.load) document.fonts.load('12px "Press Start 2P"').then(draw, draw);
         requestAnimationFrame(loop);
 
@@ -858,7 +1085,13 @@
             },
             pause: pause,
             settings: settings,
-            state: function () { return { state: state, score: score, fullscreen: realFs(), runSeconds: runFrames / 60 }; }
+            checkUpdates: checkUpdates,
+            state: function () {
+                return {
+                    state: state, score: score, fullscreen: realFs(), runSeconds: runFrames / 60,
+                    chapter: ch ? story.i + 1 : null, storyDone: !!story.done, update: updateInfo
+                };
+            }
         };
         host.__nekoRun = api;
         return api;
