@@ -25,10 +25,33 @@
     };
     var DEFAULTS = {
         sound: true, volume: 60, difficulty: 'normal', skin: 'white', sky: 'sakura',
-        effects: true, autoFullscreen: true, touch: 'auto', mode: 'story'
+        effects: true, autoFullscreen: true, touch: 'auto', mode: 'story',
+        char: 'neko', acc: 'none', anim: 'classic', trail: 'none'
     };
-    var GAME_VERSION = '1.2.0';
+    var GAME_VERSION = '1.3.0';
     var REPO = 'Nekomo-App/Neko-Run';
+
+    /* Playable characters — sprite sets keyed by CAT_SPRITES names.
+       Mochi is a rounder, chubbier cat unlocked by clearing a level. */
+    var CHARS = {
+        neko: { label: 'Neko' },
+        mochi: { label: 'Mochi', req: 'first_clear' }
+    };
+
+    /* Accessories — overlay matrices composited onto the cat sprites.
+       off = cell offset on main poses (24x14), doff on duck poses (28x9).
+       req = achievement unlock; cost = kibble purchase. */
+    var ACCS = {
+        none: { n: 'None' },
+        cap: { n: 'Sakura Cap', rows: ['.PPPPP.', 'PPPPPPP', 'PPPPPPPP'], off: { x: 14, y: 0 }, doff: { x: 20, y: 0 }, pal: { P: '#ff5c7a' } },
+        band: { n: 'Gold Headband', rows: ['BBBBBBB', 'B.....B'], off: { x: 15, y: 1 }, doff: { x: 20, y: 1 }, pal: { B: '#ffd166' }, cost: 60 },
+        pack: { n: 'Travel Pack', rows: ['PPPPP', 'PDPPP', 'PPPPP'], off: { x: 4, y: 6 }, doff: { x: 3, y: 3 }, pal: { P: '#a06a42', D: '#7a4b2a' }, cost: 80 },
+        bow: { n: 'Ribbon Bow', rows: ['BB.BB', 'BBBBB', '.BBB.'], off: { x: 18, y: 0 }, doff: { x: 23, y: 0 }, pal: { B: '#ff8fb0' }, cost: 80 },
+        phones: { n: 'Lo-fi Phones', rows: ['.HHHHH.', '.H...H.', 'HH...HH'], off: { x: 15, y: 0 }, doff: { x: 20, y: 0 }, pal: { H: '#8fb8ff' }, req: 'bells_10', cost: 120 },
+        shades: { n: 'Cool Shades', rows: ['SSSSSSS', 'SSS.SSS'], off: { x: 15, y: 4 }, doff: { x: 20, y: 3 }, pal: { S: '#14060c' }, req: 'score_500', cost: 150 },
+        crown: { n: 'Bell Crown', rows: ['G.G.G', 'GGGGG', 'GGGGG'], off: { x: 16, y: 0 }, doff: { x: 21, y: 0 }, pal: { G: '#ffd166' }, req: 'bells_all' },
+        halo: { n: 'Spirit Halo', rows: ['.OOO.', 'O...O', '.OOO.'], off: { x: 16, y: 0 }, doff: { x: 21, y: 0 }, pal: { O: '#ffd166' }, req: 'story_done' }
+    };
 
     /* Level system — 3 worlds x 4 levels, difficulty ramping through each.
        obj: {run: points} | {fish: n}; mod{} overrides the difficulty table;
@@ -90,6 +113,17 @@
         bell: ['...YY...', '..YYYY..', '.YYYYYY.', '.YYYYYY.', 'YYYYYYYY', 'YYYYYYYY', '...kk...']
     };
     var CAT_SPRITES = ['run1', 'run2', 'jump', 'dead', 'duck1', 'duck2'];
+
+    /* Mochi — a rounder, chubbier cat. Same canvas sizes/hitboxes as Neko. */
+    var SPRITES_MOCHI = {
+        run1: ['........................', '..............xx....xx..', '..............xxxxxxxxx.', '..............xxxxxxxxx.', '.............xxxexxxexxx', '.............xxxxpxxxxxx', '.x...........xxxxxxxxxxx', '.xx......xxxxxxxxxxxxxxx', '..xxxxxxxxxxxcccycxxxxxx', '.xxxxxxxxxxxxxxxxxxxxxx.', '..xxxxxxxxxxxxxxxxxxxx..', '....xx..xx....xx..xx....', '...xx....xx..xx....xx...', '........................'],
+        run2: ['........................', '..............xx....xx..', '..............xxxxxxxxx.', '..............xxxxxxxxx.', '.............xxxexxxexxx', '.............xxxxpxxxxxx', '.x...........xxxxxxxxxxx', '.xx......xxxxxxxxxxxxxxx', '..xxxxxxxxxxxcccycxxxxxx', '.xxxxxxxxxxxxxxxxxxxxxx.', '..xxxxxxxxxxxxxxxxxxxx..', '.....xxxx......xxxx.....', '.....xxxx......xxxx.....', '........................'],
+        jump: ['........................', '..............xx....xx..', '..............xxxxxxxxx.', '..............xxxxxxxxx.', '.............xxxexxxexxx', '.............xxxxpxxxxxx', '.xx........xxxxxxxxxxxxx', 'xxx.....xxxxxxxxxxxxxxxx', '..xxxxxxxxxxcccycxxxxxxx', '..xxxxxxxxxxxxxxxxxxxxxx', '...xxxxxxxxxxxxxxxxxxx..', '....xx..xx....xx..xx....', '...xx....xx..xx....xx...', '........................'],
+        dead: ['........................', '..............xx....xx..', '..............xxxxxxxxx.', '..............xxxxxxxxx.', '.............x*x*x*x*x*x', '.............xxxxpxxxxxx', '.x...........xxxxxxxxxxx', '.xx......xxxxxxxxxxxxxxx', '..xxxxxxxxxxxcccycxxxxxx', '.xxxxxxxxxxxxxxxxxxxxxx.', '..xxxxxxxxxxxxxxxxxxxx..', '....xx..xx....xx..xx....', '...xx....xx..xx....xx...', '........................'],
+        duck1: ['....................xx...xx.', '....................xxxxxxx.', 'xx....xxxxxxxxxxxxxxxxxxxxxx', '..xxxxxxxxxxxxxxxxxxexxxxex.', '...xxxxxxxxxxxxxxxxxpxxxxx..', '...xxxxxxxxxxxxcccycxxxxxx..', '....xxxxxxxxxxxxxxxxxxxxxx..', '....xx..xx......xx..xx......', '...xx....xx....xx....xx.....'],
+        duck2: ['....................xx...xx.', '....................xxxxxxx.', 'xx....xxxxxxxxxxxxxxxxxxxxxx', '..xxxxxxxxxxxxxxxxxxexxxxex.', '...xxxxxxxxxxxxxxxxxpxxxxx..', '...xxxxxxxxxxxxcccycxxxxxx..', '....xxxxxxxxxxxxxxxxxxxxxx..', '.....xxxx........xxxx.......', '.....xxxx........xxxx.......']
+    };
+    var CHAR_SETS = { neko: null, mochi: SPRITES_MOCHI }; // null = SPRITES
 
     function cucumber(w, h, seed) {
         var rows = [];
@@ -232,6 +266,15 @@
         '.nr-ach-off{opacity:.5;}',
         '.nr-ach-off b{color:#8f7a82;}',
         '.nr-swatch.nr-locked{opacity:.35;filter:grayscale(.6);}',
+        /* customization card */
+        '.nr-prev{display:block;margin:6px auto 10px;border-radius:10px;border:1px solid rgba(255,92,122,.22);background:rgba(255,92,122,.05);image-rendering:pixelated;}',
+        '.nr-prof{margin:0 0 12px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,92,122,.18);background:rgba(255,92,122,.05);font:500 .74rem Inter,system-ui,sans-serif;color:#cbb3bc;}',
+        '.nr-cust-l{margin:12px 0 6px;font:600 .68rem Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ff5c7a;}',
+        '.nr-opts{display:flex;flex-wrap:wrap;gap:6px;}',
+        '.nr-opt{padding:6px 11px;border-radius:8px;cursor:pointer;border:1px solid rgba(255,92,122,.22);background:rgba(255,92,122,.05);color:#e7d3da;font:500 .76rem Inter,system-ui,sans-serif;}',
+        '.nr-opt.nr-on{background:linear-gradient(135deg,#ff5c7a,#8d2249);border-color:transparent;color:#fff;}',
+        '.nr-opt.nr-locked{opacity:.55;}',
+        '.nr-opts.nr-swatches{gap:8px;}',
         '.nr-toast{position:absolute;top:46px;left:50%;transform:translateX(-50%);z-index:6;max-width:90%;padding:7px 14px;border-radius:9px;border:1px solid rgba(255,209,102,.45);background:rgba(21,9,16,.94);color:#ffd166;font:600 .78rem Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 24px rgba(0,0,0,.5);line-height:1.2;}',
         '.nr-toast-in{animation:nrToastIn .25s ease-out;}',
         '@keyframes nrToastIn{from{opacity:0;transform:translateX(-50%) translateY(-8px);}to{opacity:1;transform:translateX(-50%) translateY(0);}}'
@@ -284,6 +327,10 @@
         else if (load(prefix + 'muted') === '1') settings.sound = false;
         if (!DIFFICULTY[settings.difficulty]) settings.difficulty = 'normal';
         if (!SKINS[settings.skin]) settings.skin = 'white';
+        if (!CHARS[settings.char]) settings.char = 'neko';
+        if (!ACCS[settings.acc]) settings.acc = 'none';
+        if (settings.anim !== 'bounce') settings.anim = 'classic';
+        if (['none', 'paws', 'sparkle'].indexOf(settings.trail) < 0) settings.trail = 'none';
         var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (!saved && (load('nekomo_reduced_motion') === '1' || (load('nekomo_reduced_motion') === null && prefersReduced))) settings.effects = false;
         function saveSettings() { store(prefix + 'settings', JSON.stringify(settings)); }
@@ -343,6 +390,7 @@
         var IMG = {};
         function buildSprites() {
             var skin = SKINS[settings.skin];
+            var set = CHAR_SETS[settings.char] || SPRITES;
             var pal = {};
             Object.keys(BASE_PALETTE).forEach(function (k) { pal[k] = BASE_PALETTE[k]; });
             Object.keys(SPRITES).forEach(function (name) {
@@ -350,7 +398,19 @@
                 IMG[name] = renderSprite(SPRITES[name], pal);
             });
             pal.x = skin.x; pal.e = skin.e; pal.p = skin.p;
-            CAT_SPRITES.forEach(function (name) { IMG[name] = renderSprite(SPRITES[name], pal, skin.outline); });
+            var acc = ACCS[settings.acc];
+            CAT_SPRITES.forEach(function (name) {
+                var c = renderSprite(set[name], pal, skin.outline);
+                if (acc && acc.rows) {
+                    var duck = name.indexOf('duck') === 0;
+                    var aRows = (duck && acc.duck) ? acc.duck : acc.rows;
+                    var aOff = (duck && acc.doff) ? acc.doff : acc.off;
+                    var apal = {}; Object.keys(acc.pal).forEach(function (k) { apal[k] = acc.pal[k]; });
+                    var aImg = renderSprite(aRows, apal);
+                    c.getContext('2d').drawImage(aImg, aOff.x * PX, aOff.y * PX);
+                }
+                IMG[name] = c;
+            });
         }
         buildSprites();
 
@@ -391,10 +451,10 @@
            level id, fish: lifetime, ach: [] }. lvlIdx = the level being played
            (default prog.lvl; replays pick any unlocked level from the map). */
         var prog, ch, chProg, chapterSky, cardMode = 'settings', updateInfo = null;
-        var lvlIdx = 0, bellMarks = [], bellItems = [];
+        var lvlIdx = 0, bellMarks = [], bellItems = [], parts = [], trailPx = [];
         try { prog = JSON.parse(load(prefix + 'levels') || 'null'); } catch (e) { prog = null; }
         if (!prog || typeof prog.lvl !== 'number') {
-            prog = { lvl: 0, done: false, best: {}, bells: {}, fish: 0, ach: [] };
+            prog = { lvl: 0, done: false, best: {}, bells: {}, fish: 0, ach: [], kibble: 0, owned: [] };
             try {
                 var old = JSON.parse(load(prefix + 'story') || 'null');
                 if (old && typeof old.i === 'number') { prog.lvl = Math.min(old.i * 2, LEVELS.length - 1); prog.done = !!old.done; }
@@ -403,6 +463,8 @@
         if (!prog.best) prog.best = {};
         if (!prog.bells) prog.bells = {};
         if (!prog.ach) prog.ach = [];
+        if (typeof prog.kibble !== 'number') prog.kibble = 0;
+        if (!prog.owned) prog.owned = [];
         lvlIdx = clamp(prog.lvl, 0, LEVELS.length - 1);
         function saveProg() { store(prefix + 'levels', JSON.stringify(prog)); }
         function achHas(id) { return prog.ach.indexOf(id) >= 0; }
@@ -418,7 +480,27 @@
         function bellsMax() { var n = 0; LEVELS.forEach(function (l) { n += l.bells || 0; }); return n; }
         function worldCleared(w) { return prog.done || prog.lvl > w * 4 + 3; }
         function skinLocked(k) { var r = SKINS[k].req; return r ? !achHas(r) : false; }
+        function charLocked(k) { var r = CHARS[k].req; return r ? !achHas(r) : false; }
+        /* An accessory is usable when free, achievement-unlocked, or bought. */
+        function accOwned(k) {
+            var a = ACCS[k];
+            if (!a || !a.rows) return true;
+            if (a.req && achHas(a.req)) return true;
+            return prog.owned.indexOf(k) >= 0;
+        }
+        function accLockText(k) {
+            var a = ACCS[k];
+            if (!a) return '';
+            if (a.req && achHas(a.req)) return '';
+            if (prog.owned.indexOf(k) >= 0) return '';
+            if (a.req && a.cost) return achDef(a.req).d + ' — or ' + a.cost + ' kibble';
+            if (a.req) return achDef(a.req).d;
+            return a.cost + ' kibble';
+        }
         if (skinLocked(settings.skin)) settings.skin = 'white';
+        if (charLocked(settings.char)) settings.char = 'neko';
+        if (!accOwned(settings.acc)) settings.acc = 'none';
+        function earnKibble(n) { prog.kibble += n; }
         /* Applies the selected level to the freshly-reset run: world env +
            one-off difficulty tweaks from ch.mod + bell spawn marks. */
         function storyApply() {
@@ -446,6 +528,7 @@
             var advance = lvlIdx === prog.lvl && !prog.done;
             if (ch.finale) prog.done = true;
             if (advance && !ch.finale) prog.lvl = Math.min(prog.lvl + 1, LEVELS.length - 1);
+            earnKibble(50);
             saveProg();
             grantAch('first_clear');
             if (worldCleared(0)) grantAch('sakura_done');
@@ -574,6 +657,10 @@
                 s.t += 0.04;
                 if (moving) { s.x -= speed * 0.04; if (s.x < -2) { s.x = W + rand(0, 20); s.y = rand(4, GROUND - 30); } }
             });
+            parts.forEach(function (p) { p.t++; p.x += p.vx; p.y += p.vy; p.vy += 0.08; });
+            parts = parts.filter(function (p) { return p.t < 90 && p.y < H; });
+            trailPx.forEach(function (p) { p.t++; if (moving) p.x -= speed * 0.6; });
+            trailPx = trailPx.filter(function (p) { return p.t < 24; });
             if (!moving) return;
 
             runFrames++;
@@ -634,6 +721,7 @@
                     if (hit(boxes[c], fb)) {
                         bonus += 25;
                         prog.fish++;
+                        earnKibble(5);
                         saveProg();
                         if (prog.fish >= 25) grantAch('fish_25');
                         if (ch) chProg.fish++;
@@ -652,12 +740,16 @@
                 for (var bc = 0; bc < boxes.length; bc++) {
                     if (hit(boxes[bc], bb)) {
                         chProg.bells++;
+                        earnKibble(20);
                         popups.push({ x: be.x, y: bb.y, t: 0, txt: 'BELL' });
                         bellItems.splice(bi, 1);
                         sfx.point();
                         break;
                     }
                 }
+            }
+            if (settings.trail !== 'none' && frame % 4 === 0) {
+                trailPx.push({ x: CAT_X + rand(2, 12), y: GROUND - cat.y - rand(2, 12), t: 0 });
             }
             popups.forEach(function (p) { p.t++; p.y -= 0.6; });
             popups = popups.filter(function (p) { return p.t < 40; });
@@ -670,6 +762,9 @@
         function levelClear() {
             var cleared = ch;
             sfx.point();
+            for (var cf = 0; cf < 16; cf++) {
+                parts.push({ x: CAT_X + rand(0, 70), y: GROUND - rand(10, 60), vx: rand(-1.2, 1.2), vy: rand(-2.4, -0.4), t: 0, c: cf % 3 });
+            }
             var advance = recordClear();
             state = 'story';
             if (cleared.finale || prog.done) {
@@ -739,10 +834,73 @@
                 '<button type="button" class="nr-btn" data-end="endless">Endless mode</button>' +
                 '</div></div>';
         }
+        /* Customization card — character, skin, accessories shop, animation
+           and trail options, live preview, and a profile summary. */
+        function customCard() {
+            var html = '<div class="nr-card-head"><h3>Customize</h3><button type="button" class="nr-icon" data-close aria-label="Close">' + ICONS.close + '</button></div>';
+            html += '<canvas class="nr-prev" width="140" height="76" aria-hidden="true"></canvas>';
+            html += '<div class="nr-prof">' + esc(CHARS[settings.char].label) + ' — ' + esc(SKINS[settings.skin].label) + ' · Level ' + (prog.done ? LEVELS.length : prog.lvl + 1) + ' of ' + LEVELS.length + ' · ' + prog.ach.length + '/' + ACH.length + ' achievements · ' + prog.kibble + ' kibble</div>';
+            html += '<div class="nr-cust-l">Character</div><div class="nr-opts">' + Object.keys(CHARS).map(function (k) {
+                var lock = charLocked(k);
+                return '<button type="button" class="nr-opt' + (settings.char === k ? ' nr-on' : '') + (lock ? ' nr-locked' : '') + '" data-pick="char" data-val="' + k + '"' + (lock ? ' title="Locked: ' + esc(achDef(CHARS[k].req).d) + '"' : '') + '>' + esc(CHARS[k].label) + (lock ? ' 🔒' : '') + '</button>';
+            }).join('') + '</div>';
+            html += '<div class="nr-cust-l">Skin</div><div class="nr-opts nr-swatches">' + Object.keys(SKINS).map(function (k) {
+                var lock = skinLocked(k);
+                return '<button type="button" class="nr-swatch' + (lock ? ' nr-locked' : '') + '" data-pick="skin" data-val="' + k + '" title="' + SKINS[k].label + (lock ? ' — locked: ' + esc(achDef(SKINS[k].req).d) : '') + '" aria-pressed="' + (settings.skin === k) + '" style="--sw:' + SKINS[k].x + ';background:' + SKINS[k].x + '"></button>';
+            }).join('') + '</div>';
+            html += '<div class="nr-cust-l">Accessories</div><div class="nr-opts">' + Object.keys(ACCS).map(function (k) {
+                var a = ACCS[k], owned = accOwned(k);
+                if (owned) return '<button type="button" class="nr-opt' + (settings.acc === k ? ' nr-on' : '') + '" data-pick="acc" data-val="' + k + '">' + esc(a.n) + '</button>';
+                return '<button type="button" class="nr-opt nr-locked" data-buy="' + k + '" title="' + esc(accLockText(k)) + '">' + esc(a.n) + (a.cost ? ' — ' + a.cost + ' kibble' : ' 🔒') + '</button>';
+            }).join('') + '</div>';
+            html += '<div class="nr-cust-l">Run animation</div>' + seg('anim', [['classic', 'Classic'], ['bounce', 'Bounce']], settings.anim);
+            html += '<div class="nr-cust-l">Trail effect</div>' + seg('trail', [['none', 'None'], ['paws', 'Paws'], ['sparkle', 'Sparkle']], settings.trail);
+            return html;
+        }
+        var pvT = null;
+        function drawPreview(alt) {
+            var cv = card.querySelector('.nr-prev');
+            if (!cv) return;
+            var c = cv.getContext('2d');
+            c.imageSmoothingEnabled = false;
+            c.clearRect(0, 0, cv.width, cv.height);
+            var img = IMG[alt ? 'run2' : 'run1'];
+            var s = Math.max(1, Math.floor(Math.min(cv.width / img.width, cv.height / img.height)));
+            c.drawImage(img, Math.round((cv.width - img.width * s) / 2), Math.round((cv.height - img.height * s) / 2), img.width * s, img.height * s);
+        }
+        function startPreview() {
+            stopPreview();
+            var alt = false;
+            drawPreview(alt);
+            pvT = setInterval(function () { alt = !alt; drawPreview(alt); }, 380);
+        }
+        function stopPreview() { clearInterval(pvT); pvT = null; }
+        function openCustomize() { showCard(customCard(), 'custom'); }
+        function pickCosmetic(kind, val) {
+            if (kind === 'skin' && skinLocked(val)) { toast('Locked — ' + achDef(SKINS[val].req).d); return; }
+            if (kind === 'char' && charLocked(val)) { toast('Locked — ' + achDef(CHARS[val].req).d); return; }
+            if (kind === 'acc' && !accOwned(val)) return;
+            applySetting(kind, val);
+            if (cardMode === 'custom') { card.innerHTML = customCard(); drawPreview(false); }
+        }
+        function buyAcc(k) {
+            var a = ACCS[k];
+            if (!a || accOwned(k)) return;
+            if (!a.cost) { toast('Locked — ' + accLockText(k)); return; }
+            if (prog.kibble < a.cost) { toast('Need ' + a.cost + ' kibble — you have ' + prog.kibble); return; }
+            prog.kibble -= a.cost;
+            prog.owned.push(k);
+            saveProg();
+            applySetting('acc', k);
+            toast('Unlocked ' + a.n + '!');
+            if (cardMode === 'custom') { card.innerHTML = customCard(); drawPreview(false); }
+        }
         function showCard(html, mode) {
+            stopPreview();
             cardMode = mode || 'story';
             card.innerHTML = html;
             panel.hidden = false;
+            if (mode === 'custom') startPreview();
             var first = card.querySelector('button:not([data-close])');
             if (first) first.focus({ preventScroll: true });
         }
@@ -839,8 +997,18 @@
                 blit(o.type === 'crow' ? (Math.floor(frame / 10) % 2 ? IMG.crow2 : IMG.crow1) : o.img, o.x, o.y);
             });
 
+            trailPx.forEach(function (p) {
+                ctx.fillStyle = (settings.trail === 'sparkle' ? 'rgba(255,209,102,' : 'rgba(185,146,159,') + (0.8 - p.t / 24).toFixed(2) + ')';
+                ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+            });
+            parts.forEach(function (p) {
+                ctx.fillStyle = 'rgba(' + ['255,92,122', '255,209,102', '143,220,138'][p.c] + ',' + (1 - p.t / 90).toFixed(2) + ')';
+                ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 2);
+            });
+
             var spr = catSprite();
-            blit(spr, CAT_X, GROUND - cat.y - (spr.height - 2 * (spr.pad || 0)) + 2);
+            var bob = (settings.anim === 'bounce' && state === 'running' && cat.grounded) ? Math.round(Math.abs(Math.sin(frame / 7)) * 3) : 0;
+            blit(spr, CAT_X, GROUND - cat.y - (spr.height - 2 * (spr.pad || 0)) + 2 - bob);
 
             popups.forEach(function (p) {
                 text(p.txt || '+25', Math.round(p.x), Math.round(p.y), 8, 'rgba(255,209,102,' + (1 - p.t / 40).toFixed(2) + ')');
@@ -972,11 +1140,6 @@
             return '<label class="nr-switch"><input type="checkbox" data-setting="' + name + '"' + (on ? ' checked' : '') + '><span></span></label>';
         }
         function renderPanel() {
-            var skins = '<div class="nr-seg" data-setting="skin">' + Object.keys(SKINS).map(function (k) {
-                var locked = skinLocked(k);
-                var req = locked ? achDef(SKINS[k].req) : null;
-                return '<button type="button" class="nr-swatch' + (locked ? ' nr-locked' : '') + '" data-value="' + k + '" title="' + SKINS[k].label + (req ? ' — locked: ' + req.d : '') + '" aria-label="' + SKINS[k].label + ' cat' + (req ? ' (locked)' : '') + '" aria-pressed="' + (settings.skin === k) + '" style="--sw:' + SKINS[k].x + ';background:' + SKINS[k].x + '"></button>';
-            }).join('') + '</div>';
             card.innerHTML =
                 '<div class="nr-card-head"><h3>Neko Run settings</h3><button type="button" class="nr-icon" data-close aria-label="Close settings">' + ICONS.close + '</button></div>' +
                 '<div class="nr-row"><span>Game mode<small>Story: chapters &amp; an ending &middot; Endless: never stops</small></span>' + seg('mode', [['story', 'Story'], ['endless', 'Endless']], settings.mode) + '</div>' +
@@ -984,7 +1147,7 @@
                 '<div class="nr-row"><span>Sound</span>' + sw('sound', settings.sound) + '</div>' +
                 '<div class="nr-row"><span>Volume</span><input class="nr-range" type="range" min="0" max="100" step="5" value="' + settings.volume + '" data-setting="volume" aria-label="Volume"></div>' +
                 '<div class="nr-row"><span>Difficulty<small>Starts with your next run</small></span>' + seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], settings.difficulty) + '</div>' +
-                '<div class="nr-row"><span>Cat</span>' + skins + '</div>' +
+                '<div class="nr-row"><span>Cat<small>Character, skins &amp; accessories</small></span><button type="button" class="nr-btn" data-customize>Customize</button></div>' +
                 '<div class="nr-row"><span>Sky</span>' + seg('sky', [['sakura', 'Sakura'], ['night', 'Night']], settings.sky) + '</div>' +
                 '<div class="nr-row"><span>Clouds, petals &amp; stars</span>' + sw('effects', settings.effects) + '</div>' +
                 (allowFs && !appMode ? '<div class="nr-row"><span>Auto full screen<small>After ~12 seconds of play</small></span>' + sw('autoFullscreen', settings.autoFullscreen) + '</div>' : '') +
@@ -1005,8 +1168,9 @@
             if (panel.hidden) return;
             if (cardMode === 'story') return; // story cards only close via their buttons
             panel.hidden = true;
-            if (cardMode === 'map' && state === 'story') state = 'ready';
+            if ((cardMode === 'map' || cardMode === 'custom') && state === 'story') state = 'ready';
             cardMode = 'settings';
+            stopPreview();
             canvas.focus({ preventScroll: true });
             draw();
         }
@@ -1015,7 +1179,7 @@
             if (name === 'skin' && skinLocked(value)) { toast('Locked — ' + (achDef(SKINS[value].req) || {}).d); return; }
             settings[name] = value;
             saveSettings();
-            if (name === 'skin') buildSprites();
+            if (name === 'skin' || name === 'char' || name === 'acc') buildSprites();
             if (name === 'difficulty' && state !== 'running' && state !== 'paused') reset();
             if (name === 'mode') {
                 if (value === 'story') {
@@ -1052,6 +1216,9 @@
             }
             if (t.hasAttribute('data-map')) { showCard(mapCard(), 'map'); return; }
             if (t.hasAttribute('data-lvl')) { playLevel(parseInt(t.getAttribute('data-lvl'), 10)); return; }
+            if (t.hasAttribute('data-customize')) { openCustomize(); return; }
+            if (t.hasAttribute('data-pick')) { pickCosmetic(t.getAttribute('data-pick'), t.getAttribute('data-val')); return; }
+            if (t.hasAttribute('data-buy')) { buyAcc(t.getAttribute('data-buy')); return; }
             if (t.hasAttribute('data-reset')) {
                 if (window.confirm('Reset all Neko Run high scores?')) {
                     Object.keys(DIFFICULTY).forEach(function (d) { try { localStorage.removeItem(hiKey(d)); } catch (err) { /* ignore */ } });
