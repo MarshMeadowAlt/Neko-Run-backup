@@ -1184,9 +1184,10 @@
             try {
                 var room = Trystero.joinRoom({ appId: 'nekomo-neko-run' }, roomId);
                 var act = room.makeAction('nrv1');
-                act.onMessage(function (data, ctx) { h.msg(data, ctx && ctx.peerId); });
-                room.onPeerJoin(function (peers) { (peers || []).forEach(function (p) { h.join(p.peerId || p); }); });
-                room.onPeerLeave(function (peers) { (peers || []).forEach(function (p) { h.leave(p.peerId || p); }); });
+                var peerIdOf = function (x) { return x && x.peerId ? x.peerId : x; };
+                act.onMessage(function (data, ctx) { h.msg(data, peerIdOf(ctx)); });
+                room.onPeerJoin(function (ctx) { h.join(peerIdOf(ctx)); });
+                room.onPeerLeave(function (ctx) { h.leave(peerIdOf(ctx)); });
                 return { send: function (m) { try { act.send(m); } catch (e) { /* net down */ } }, leave: function () { try { room.leave(); } catch (e) { /* ignore */ } } };
             } catch (e) { return null; }
         }
