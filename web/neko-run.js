@@ -26,10 +26,18 @@
     var DEFAULTS = {
         sound: true, volume: 60, difficulty: 'normal', skin: 'white', sky: 'sakura',
         effects: true, autoFullscreen: true, touch: 'auto', mode: 'story',
-        char: 'neko', acc: 'none', anim: 'classic', trail: 'none'
+        char: 'neko', acc: 'none', anim: 'classic', trail: 'none',
+        music: true, musicVol: 55
     };
-    var GAME_VERSION = '1.3.0';
+    var GAME_VERSION = '1.4.0';
     var REPO = 'Nekomo-App/Neko-Run';
+    /* Multiplayer — P2P races over WebRTC (Trystero/nostr relays, no account or
+       keys), leaderboards on the Nekomo site function. */
+    var BOARD_URL = 'https://nekomoapp.netlify.app/.netlify/functions/neko-board';
+    var MP_ROOM_PRE = 'nr1-';
+    var RACE_TARGET = 600;
+    var MP_MAX = 6;
+    var CODE_ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
     /* Playable characters — sprite sets keyed by CAT_SPRITES names.
        Mochi is a rounder, chubbier cat unlocked by clearing a level. */
@@ -50,7 +58,8 @@
         phones: { n: 'Lo-fi Phones', rows: ['.HHHHH.', '.H...H.', 'HH...HH'], off: { x: 15, y: 0 }, doff: { x: 20, y: 0 }, pal: { H: '#8fb8ff' }, req: 'bells_10', cost: 120 },
         shades: { n: 'Cool Shades', rows: ['SSSSSSS', 'SSS.SSS'], off: { x: 15, y: 4 }, doff: { x: 20, y: 3 }, pal: { S: '#14060c' }, req: 'score_500', cost: 150 },
         crown: { n: 'Bell Crown', rows: ['G.G.G', 'GGGGG', 'GGGGG'], off: { x: 16, y: 0 }, doff: { x: 21, y: 0 }, pal: { G: '#ffd166' }, req: 'bells_all' },
-        halo: { n: 'Spirit Halo', rows: ['.OOO.', 'O...O', '.OOO.'], off: { x: 16, y: 0 }, doff: { x: 21, y: 0 }, pal: { O: '#ffd166' }, req: 'story_done' }
+        halo: { n: 'Spirit Halo', rows: ['.OOO.', 'O...O', '.OOO.'], off: { x: 16, y: 0 }, doff: { x: 21, y: 0 }, pal: { O: '#ffd166' }, req: 'story_done' },
+        medal: { n: 'Champ Medal', rows: ['.R...R.', '..R.R..', '..GGG..', '.GGGGG.', '.GGGGG.', '..GGG..'], off: { x: 16, y: 8 }, doff: { x: 21, y: 5 }, pal: { R: '#e5395f', G: '#ffd166' }, req: 'race_win', cost: 200 }
     };
 
     /* Level system — 3 worlds x 4 levels, difficulty ramping through each.
@@ -88,7 +97,12 @@
         { id: 'bells_10', n: 'Bell Chime', d: 'Collect 10 bells' },
         { id: 'bells_all', n: 'Bell Collector', d: 'Collect every bell in the journey' },
         { id: 'fish_25', n: 'Snack Haul', d: 'Eat 25 fish' },
-        { id: 'score_500', n: 'Marathon Cat', d: 'Score 500 in a single run' }
+        { id: 'score_500', n: 'Marathon Cat', d: 'Score 500 in a single run' },
+        { id: 'race_done', n: 'Flagbearer', d: 'Finish your first online race' },
+        { id: 'race_podium', n: 'On the Podium', d: 'Finish top 3 in an online race' },
+        { id: 'race_win', n: 'Champion', d: 'Win an online race — unlocks the Champ Medal' },
+        { id: 'social_cat', n: 'Alley Cats', d: 'Share a lobby with another player' },
+        { id: 'daily_run', n: 'Daily Devotion', d: 'Post a score to the daily board' }
     ];
     var BASE_PALETTE = {
         c: '#e5395f', y: '#ffd166', '*': '#ff5c7a',
@@ -275,6 +289,25 @@
         '.nr-opt.nr-on{background:linear-gradient(135deg,#ff5c7a,#8d2249);border-color:transparent;color:#fff;}',
         '.nr-opt.nr-locked{opacity:.55;}',
         '.nr-opts.nr-swatches{gap:8px;}',
+        /* multiplayer card */
+        '.nr-name,.nr-code{padding:8px 10px;border-radius:9px;border:1px solid rgba(255,92,122,.28);background:rgba(255,92,122,.06);color:#f7ecf0;font:500 .8rem Inter,system-ui,sans-serif;outline:none;}',
+        '.nr-name{width:100%;box-sizing:border-box;}',
+        '.nr-name:focus,.nr-code:focus{border-color:rgba(255,92,122,.65);}',
+        '.nr-join{display:flex;gap:6px;margin-top:8px;}',
+        '.nr-join .nr-code{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.14em;}',
+        '.nr-mp-note{margin:10px 0 0;font:.68rem/1.5 Inter,system-ui,sans-serif;color:#8f7a82;}',
+        '.nr-roomcode{font:700 1rem "Press Start 2P",monospace;color:#ffd166;letter-spacing:.12em;}',
+        '.nr-roster{margin:8px 0 12px;display:flex;flex-direction:column;gap:4px;}',
+        '.nr-rr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,92,122,.14);background:rgba(255,92,122,.04);font:.78rem Inter,system-ui,sans-serif;color:#e7d3da;}',
+        '.nr-rr i{color:#8f7a82;font-style:normal;}',
+        '.nr-rr b{font:.68rem Inter,system-ui,sans-serif;color:#b9929f;text-align:right;}',
+        '.nr-rr b.nr-ok{color:#8fdc8a;}',
+        '.nr-btabs{margin:0 0 6px;}',
+        '.nr-brows{display:flex;flex-direction:column;gap:3px;max-height:180px;overflow:auto;margin-top:6px;}',
+        '.nr-brow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 8px;border-radius:7px;font:.74rem Inter,system-ui,sans-serif;color:#cbb3bc;}',
+        '.nr-brow:nth-child(odd){background:rgba(255,92,122,.05);}',
+        '.nr-brow i{color:#8f7a82;font-style:normal;}',
+        '.nr-brow b{color:#ffd166;font-weight:600;}',
         '.nr-toast{position:absolute;top:46px;left:50%;transform:translateX(-50%);z-index:6;max-width:90%;padding:7px 14px;border-radius:9px;border:1px solid rgba(255,209,102,.45);background:rgba(21,9,16,.94);color:#ffd166;font:600 .78rem Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 24px rgba(0,0,0,.5);line-height:1.2;}',
         '.nr-toast-in{animation:nrToastIn .25s ease-out;}',
         '@keyframes nrToastIn{from{opacity:0;transform:translateX(-50%) translateY(-8px);}to{opacity:1;transform:translateX(-50%) translateY(0);}}'
@@ -304,6 +337,18 @@
     function store(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* storage blocked */ } }
     function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
     function rand(a, b) { return a + Math.random() * (b - a); }
+    /* Deterministic PRNG — races seed this so every player gets the identical
+       obstacle/fish stream on their own screen. */
+    function mulberry(seed) {
+        var s = seed >>> 0;
+        return function () {
+            s = (s + 0x6D2B79F5) >>> 0;
+            var t = s;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
     function pad5(n) { return ('00000' + n).slice(-5); }
     function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
@@ -337,6 +382,12 @@
 
         function hiKey(d) { return d === 'normal' ? prefix + 'highscore' : prefix + 'highscore_' + d; }
         function getHi(d) { return parseInt(load(hiKey(d)), 10) || 0; }
+
+        /* Per-mount RNG — solo runs use Math.random; races/daily seeds swap in a
+           deterministic stream so every player faces the identical course. */
+        var rng = Math.random;
+        function rand(a, b) { return a + rng() * (b - a); }
+        var runSeed = null;
 
         /* ---------- DOM ---------- */
         host.innerHTML = '';
@@ -436,13 +487,157 @@
             jump: function () { beep(520, 0.12, 'square', 880); },
             point: function () { beep(880, 0.08); setTimeout(function () { beep(1320, 0.12); }, 80); },
             fish: function () { beep(990, 0.06, 'triangle'); setTimeout(function () { beep(1480, 0.1, 'triangle'); }, 60); },
+            bell: function () { beep(1568, 0.1, 'triangle'); setTimeout(function () { beep(2093, 0.16, 'triangle'); }, 90); },
+            ui: function () { beep(760, 0.05, 'square', 900); },
+            rdy: function () { beep(880, 0.07); setTimeout(function () { beep(1175, 0.09); }, 70); },
+            buy: function () { beep(1046, 0.08, 'triangle'); setTimeout(function () { beep(1568, 0.12, 'triangle'); }, 80); },
             die: function () { beep(330, 0.25, 'sawtooth', 90); }
+        };
+
+        /* ---------- Music — original chiptune, synthesized live on WebAudio.
+           No audio files: tracks are note tables (0 = rest), so everything is
+           original, tiny, and works identically on every platform. Host apps
+           can add/re-map tracks via mount opts (opts.tracks, opts.trackMap). */
+        var NOTE = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+        var TRACKS = {
+            menu: {
+                bpm: 92, wave: 'triangle', bassWave: 'triangle',
+                lead: [76, 0, 79, 0, 83, 0, 79, 0, 76, 0, 74, 0, 72, 0, 74, 0],
+                bass: [60, 0, 0, 0, 55, 0, 0, 0, 57, 0, 0, 0, 55, 0, 0, 0]
+            },
+            sakura: {
+                bpm: 118, wave: 'square', bassWave: 'triangle',
+                lead: [72, 76, 79, 76, 81, 79, 76, 72, 74, 76, 79, 81, 83, 81, 79, 76],
+                bass: [60, 0, 64, 0, 67, 0, 64, 0, 62, 0, 65, 0, 67, 0, 59, 0],
+                hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1]
+            },
+            night: {
+                bpm: 96, wave: 'triangle', bassWave: 'triangle',
+                lead: [69, 0, 72, 0, 76, 0, 72, 0, 68, 0, 69, 0, 72, 0, 64, 0],
+                bass: [45, 0, 0, 45, 48, 0, 0, 48, 41, 0, 0, 41, 43, 0, 40, 0],
+                hat: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1]
+            },
+            dusk: {
+                bpm: 132, wave: 'square', bassWave: 'sawtooth',
+                lead: [69, 72, 76, 72, 81, 79, 76, 72, 74, 77, 81, 77, 83, 81, 79, 77],
+                bass: [45, 45, 0, 45, 48, 48, 0, 48, 50, 50, 0, 50, 52, 52, 0, 52],
+                hat: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1]
+            },
+            race: {
+                bpm: 140, wave: 'square', bassWave: 'sawtooth',
+                lead: [76, 76, 79, 76, 83, 83, 81, 79, 76, 76, 79, 81, 84, 83, 81, 79],
+                bass: [52, 0, 52, 0, 55, 0, 55, 0, 57, 0, 57, 0, 59, 0, 55, 0],
+                hat: [1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1]
+            }
+        };
+        if (opts.tracks && typeof opts.tracks === 'object') {
+            Object.keys(opts.tracks).forEach(function (k) { if (opts.tracks[k] && opts.tracks[k].bpm) TRACKS[k] = opts.tracks[k]; });
+        }
+        var mus = { ctx: null, gain: null, name: null, pos: 0, nextT: 0, noise: null };
+        function musVol() { return settings.music ? Math.max(0, Math.min(1, settings.musicVol / 100)) * 0.22 : 0; }
+        function musEnsure() {
+            if (mus.ctx) return mus.ctx;
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            try {
+                mus.ctx = new AC();
+                mus.gain = mus.ctx.createGain();
+                mus.gain.gain.value = 0;
+                mus.gain.connect(mus.ctx.destination);
+                mus.nextT = mus.ctx.currentTime + 0.05;
+                setInterval(musTick, 160);
+            } catch (e) { mus.ctx = null; return null; }
+            return mus.ctx;
+        }
+        function musPlay(f, t, dur, wave, vol) {
+            var o = mus.ctx.createOscillator(), g = mus.ctx.createGain();
+            o.type = wave; o.frequency.value = f;
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(vol, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.03, dur * 0.92));
+            o.connect(g); g.connect(mus.gain);
+            o.start(t); o.stop(t + dur);
+        }
+        function musHat(t) {
+            if (!mus.noise) {
+                var n = Math.floor(mus.ctx.sampleRate * 0.06);
+                mus.noise = mus.ctx.createBuffer(1, n, mus.ctx.sampleRate);
+                var d = mus.noise.getChannelData(0);
+                for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+            }
+            var s = mus.ctx.createBufferSource(), g = mus.ctx.createGain();
+            s.buffer = mus.noise;
+            g.gain.setValueAtTime(0.5, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+            s.connect(g); g.connect(mus.gain);
+            s.start(t); s.stop(t + 0.07);
+        }
+        function musTick() {
+            if (!mus.ctx || !mus.name || !TRACKS[mus.name]) return;
+            if (mus.ctx.state === 'suspended') return;
+            var tr = TRACKS[mus.name];
+            var ahead = mus.ctx.currentTime + 0.45;
+            var beatSec = 60 / tr.bpm;
+            var cellSec = (tr.spb || 0.5) * beatSec;
+            while (mus.nextT < ahead) {
+                var i = mus.pos % tr.lead.length;
+                if (tr.lead[i]) musPlay(NOTE(tr.lead[i]), mus.nextT, cellSec * 0.95, tr.wave, 0.30);
+                if (tr.bass && tr.bass[i % tr.bass.length]) musPlay(NOTE(tr.bass[i % tr.bass.length]), mus.nextT, cellSec * 0.98, tr.bassWave || 'triangle', 0.55);
+                if (tr.hat && tr.hat[i % tr.hat.length]) musHat(mus.nextT);
+                mus.nextT += cellSec;
+                mus.pos++;
+            }
+            if (mus.nextT - mus.ctx.currentTime > 3) mus.nextT = mus.ctx.currentTime + 0.05; // resync after a long sleep
+        }
+        /* Crossfade into a track — quiet fade-down, swap pattern, ease back up. */
+        function musSet(name) {
+            if (mus.name === name) return;
+            if (musEnsure() && mus.ctx.state !== 'suspended') {
+                var t = mus.ctx.currentTime;
+                mus.gain.gain.cancelScheduledValues(t);
+                mus.gain.gain.setValueAtTime(Math.max(0.0001, mus.gain.gain.value), t);
+                mus.gain.gain.linearRampToValueAtTime(0.0001, t + 0.22);
+                mus.gain.gain.linearRampToValueAtTime(Math.max(0.0001, musVol()), t + 0.6);
+            }
+            mus.name = name;
+            mus.pos = 0;
+        }
+        function musApplyVol() {
+            if (!mus.ctx) return;
+            var t = mus.ctx.currentTime;
+            mus.gain.gain.cancelScheduledValues(t);
+            mus.gain.gain.setValueAtTime(Math.max(0.0001, mus.gain.gain.value), t);
+            mus.gain.gain.linearRampToValueAtTime(Math.max(0.0001, musVol()), t + 0.2);
+        }
+        /* Which theme fits right now — world env drives the run themes, lobby /
+           menus get their own, races get the race track. */
+        function musPick() {
+            var ctx = 'menu';
+            if (mp.phase === 'racing' || mp.phase === 'countdown') ctx = 'race';
+            else if (state === 'running' || state === 'paused') ctx = chapterSky || settings.sky;
+            var name = (opts.trackMap && opts.trackMap[ctx]) || ctx;
+            if (!TRACKS[name]) name = 'menu';
+            musSet(name);
+        }
+        /* One-shot jingles on the music bus (stings still respect music mute). */
+        function sting(notes, wave) {
+            if (!settings.music || !musEnsure()) return;
+            var t = mus.ctx.currentTime + 0.02;
+            notes.forEach(function (n) { musPlay(NOTE(n[0]), t, n[1], wave || 'square', 0.5); t += n[1]; });
+        }
+        var STING = {
+            clear: [[76, .1], [80, .1], [83, .22]],
+            over: [[64, .16], [60, .16], [55, .34]],
+            win: [[72, .09], [76, .09], [79, .09], [84, .28]],
+            ach: [[88, .07], [95, .18]],
+            cd: [[84, .07]],
+            go: [[88, .16]]
         };
 
         /* ---------- State ---------- */
         var W = 480;
         var state, cat, obstacles, fishes, clouds, petals, stars, specks, speed, distance, score, bonus, hi, flashUntil,
-            overAt, nextMilestone, frame, runFrames, popups, newRecord, diff, runDiff;
+            overAt, nextMilestone, frame, runFrames, popups, newRecord, diff, runDiff, nextSpawnAt = Infinity;
         var input = { jump: false, duck: false };
         var autoFsDone = false;
 
@@ -474,7 +669,7 @@
             prog.ach.push(id);
             saveProg();
             var a = achDef(id);
-            if (a) toast('Achievement — ' + a.n);
+            if (a) { toast('Achievement — ' + a.n); sting(STING.ach, 'triangle'); }
         }
         function bellsTotal() { var n = 0; for (var k in prog.bells) n += prog.bells[k] | 0; return n; }
         function bellsMax() { var n = 0; LEVELS.forEach(function (l) { n += l.bells || 0; }); return n; }
@@ -501,11 +696,23 @@
         if (charLocked(settings.char)) settings.char = 'neko';
         if (!accOwned(settings.acc)) settings.acc = 'none';
         function earnKibble(n) { prog.kibble += n; }
+
+        /* Player profile — prefix-scoped so each install/mount is its own
+           racer identity (name + lifetime multiplayer stats). */
+        var profile = null;
+        try { profile = JSON.parse(load(prefix + 'profile') || 'null'); } catch (e) { profile = null; }
+        if (!profile || typeof profile.id !== 'string') {
+            profile = { id: 'p' + Math.random().toString(36).slice(2, 10), name: 'Cat-' + Math.random().toString(36).slice(2, 6).toUpperCase(), stats: {} };
+        }
+        if (!profile.stats || typeof profile.stats !== 'object') profile.stats = {};
+        ['races', 'wins', 'podium', 'daily'].forEach(function (k) { if (typeof profile.stats[k] !== 'number') profile.stats[k] = 0; });
+        if (typeof profile.name !== 'string' || !profile.name.trim()) profile.name = 'Cat-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+        function saveProfile() { store(prefix + 'profile', JSON.stringify(profile)); }
         /* Applies the selected level to the freshly-reset run: world env +
            one-off difficulty tweaks from ch.mod + bell spawn marks. */
         function storyApply() {
             ch = null; chapterSky = null; bellMarks = []; bellItems = [];
-            if (settings.mode !== 'story') return;
+            if (settings.mode !== 'story' || runSeed != null) return;
             lvlIdx = clamp(lvlIdx, 0, LEVELS.length - 1);
             ch = LEVELS[lvlIdx];
             chapterSky = ch.sky;
@@ -541,10 +748,15 @@
         }
 
         function newPetal(x) { return { x: x, y: rand(-10, GROUND - 20), vx: rand(-0.6, -0.2), vy: rand(0.15, 0.45), ph: rand(0, 6.28) }; }
+        /* Race courses use a fixed difficulty table and a distance-scheduled
+           obstacle stream — identical on every player's device. */
+        var RACE_DIFF = { label: 'Race', start: 6.2, accel: 0.0018, max: 13, crowsAfter: 80, gapMul: 0.92, fishRate: 0.3 };
         function reset() {
             state = 'ready';
-            runDiff = settings.difficulty;
-            diff = DIFFICULTY[runDiff];
+            rng = runSeed == null ? Math.random : mulberry(runSeed);
+            runDiff = runSeed == null ? settings.difficulty : 'race';
+            diff = runSeed == null ? DIFFICULTY[runDiff] : RACE_DIFF;
+            nextSpawnAt = runSeed == null ? Infinity : 700;
             hi = getHi(settings.difficulty);
             cat = { y: 0, vy: 0, ducking: false, grounded: true };
             obstacles = []; fishes = []; popups = [];
@@ -561,9 +773,9 @@
             petals = [];
             for (var j = 0; j < Math.ceil(span / 48); j++) petals.push(newPetal(rand(0, span)));
             stars = [];
-            for (var s = 0; s < Math.ceil(span / 14); s++) stars.push({ x: rand(0, span), y: rand(4, GROUND - 30), t: rand(0, 6.28), b: Math.random() < 0.2 });
+            for (var s = 0; s < Math.ceil(span / 14); s++) stars.push({ x: rand(0, span), y: rand(4, GROUND - 30), t: rand(0, 6.28), b: rng() < 0.2 });
             specks = [];
-            for (var k = 0; k < Math.ceil(span / 12); k++) specks.push({ x: rand(0, span), y: GROUND + rand(4, 18), w: Math.random() < 0.3 ? 4 : 2 });
+            for (var k = 0; k < Math.ceil(span / 12); k++) specks.push({ x: rand(0, span), y: GROUND + rand(4, 18), w: rng() < 0.3 ? 4 : 2 });
         }
 
         function catSprite() {
@@ -589,11 +801,11 @@
         }
 
         function pickW(wts) {
-            var t = wts[0] + wts[1] + wts[2], r = Math.random() * t;
+            var t = wts[0] + wts[1] + wts[2], r = rng() * t;
             return r < wts[0] ? 0 : r < wts[0] + wts[1] ? 1 : 2;
         }
         function spawnObstacle() {
-            if (score > diff.crowsAfter && Math.random() < 0.3) {
+            if (score > diff.crowsAfter && rng() < 0.3) {
                 // y = sprite top; hitbox is the 8px body band 8px below. low = jump, mid = duck, high = harmless.
                 var heights = [GROUND - 18, GROUND - 34, GROUND - 70];
                 var img = IMG.crow1;
@@ -601,14 +813,14 @@
                 return;
             }
             var maxGroup = speed > 9 ? 3 : speed > 7 ? 2 : 1;
-            var count = 1 + Math.floor(Math.random() * maxGroup);
+            var count = 1 + Math.floor(rng() * maxGroup);
             var x = W + 10;
             for (var i = 0; i < count; i++) {
-                var im = IMG[['cuke1', 'cuke2', 'cuke3'][Math.floor(Math.random() * 3)]];
+                var im = IMG[['cuke1', 'cuke2', 'cuke3'][Math.floor(rng() * 3)]];
                 obstacles.push({ type: 'cuke', img: im, x: x, y: GROUND - im.height + 2, w: im.width, h: im.height });
                 x += im.width + 4;
             }
-            if (Math.random() < (diff.fishRate || 0.35)) {
+            if (rng() < (diff.fishRate || 0.35)) {
                 var fi = IMG.fish;
                 fishes.push({ x: x - (x - W) / 2 - fi.width / 2, y: GROUND - 70 - rand(0, 20), w: fi.width, h: fi.height, t: 0 });
             }
@@ -673,6 +885,10 @@
                 sfx.point();
             }
             score = newScore;
+            if (mp.phase === 'racing' && !mp.ended) {
+                if (frame % 30 === 0) mpSend({ t: 'pg', id: profile.id, s: score });
+                if (score >= RACE_TARGET) { raceFinish(true); return; }
+            }
 
             if (cat.grounded) {
                 cat.ducking = input.duck;
@@ -687,11 +903,20 @@
             specks.forEach(function (s) { s.x -= speed; if (s.x < -4) { s.x = W + rand(0, 20); s.y = GROUND + rand(4, 18); } });
 
             var last = obstacles[obstacles.length - 1];
-            var gap = last ? (W - (last.x + last.w)) : Infinity;
-            if (!last || gap > (last.gap || 0)) {
-                if (!last || Math.random() < 0.06 || gap > 520) {
+            if (runSeed != null) {
+                /* Race/daily mode: spawn on a pure distance schedule so every
+                   player's course is identical regardless of screen width. */
+                if (distance >= nextSpawnAt) {
                     spawnObstacle();
-                    obstacles[obstacles.length - 1].gap = (rand(200, 330) + speed * 14) * diff.gapMul;
+                    nextSpawnAt = distance + (rand(200, 330) + speed * 14) * diff.gapMul;
+                }
+            } else {
+                var gap = last ? (W - (last.x + last.w)) : Infinity;
+                if (!last || gap > (last.gap || 0)) {
+                    if (!last || rng() < 0.06 || gap > 520) {
+                        spawnObstacle();
+                        obstacles[obstacles.length - 1].gap = (rand(200, 330) + speed * 14) * diff.gapMul;
+                    }
                 }
             }
 
@@ -743,7 +968,7 @@
                         earnKibble(20);
                         popups.push({ x: be.x, y: bb.y, t: 0, txt: 'BELL' });
                         bellItems.splice(bi, 1);
-                        sfx.point();
+                        sfx.bell();
                         break;
                     }
                 }
@@ -762,6 +987,7 @@
         function levelClear() {
             var cleared = ch;
             sfx.point();
+            sting(STING.clear, 'triangle');
             for (var cf = 0; cf < 16; cf++) {
                 parts.push({ x: CAT_X + rand(0, 70), y: GROUND - rand(10, 60), vx: rand(-1.2, 1.2), vy: rand(-2.4, -0.4), t: 0, c: cf % 3 });
             }
@@ -892,6 +1118,7 @@
             prog.owned.push(k);
             saveProg();
             applySetting('acc', k);
+            sfx.buy();
             toast('Unlocked ' + a.n + '!');
             if (cardMode === 'custom') { card.innerHTML = customCard(); drawPreview(false); }
         }
@@ -930,21 +1157,396 @@
         }
         function playLevel(i) {
             lvlIdx = i;
+            mpLeave();
             dismissCard();
             reset();
             state = 'ready';
             updateButtons(); draw();
         }
 
+        /* ---------- Multiplayer (P2P races + boards) ----------
+           Transport: Trystero (nostr relays → WebRTC data channels), vendored
+           in trystero.min.js and lazy-loaded on first use. No server, account,
+           or API keys — rooms are just shared codes. Tests inject
+           window.__nrNet(roomId, handlers) instead. */
+        var mp = {
+            room: null, code: null, isHost: false, hostGone: false,
+            players: {}, phase: 'off', ended: false, cdUntil: 0, cdTimer: null,
+            tab: 'g'
+        };
+        var netCbs = null;
+        function netSrc() {
+            var sc = document.querySelector('script[src*="neko-run.js"]');
+            if (sc && sc.src) return sc.src.replace(/neko-run\.js(\?.*)?$/, 'trystero.min.js');
+            return 'trystero.min.js';
+        }
+        function trysteroConn(roomId, h) {
+            try {
+                var room = Trystero.joinRoom({ appId: 'nekomo-neko-run' }, roomId);
+                var act = room.makeAction('nrv1');
+                act.onMessage(function (data, ctx) { h.msg(data, ctx && ctx.peerId); });
+                room.onPeerJoin(function (peers) { (peers || []).forEach(function (p) { h.join(p.peerId || p); }); });
+                room.onPeerLeave(function (peers) { (peers || []).forEach(function (p) { h.leave(p.peerId || p); }); });
+                return { send: function (m) { try { act.send(m); } catch (e) { /* net down */ } }, leave: function () { try { room.leave(); } catch (e) { /* ignore */ } } };
+            } catch (e) { return null; }
+        }
+        function loadNet(cb) {
+            if (typeof window.__nrNet === 'function') return cb(function (roomId, h) { return window.__nrNet(roomId, h); });
+            if (window.Trystero && window.Trystero.joinRoom) return cb(trysteroConn);
+            if (netCbs) { netCbs.push(cb); return; }
+            netCbs = [cb];
+            var done = function () {
+                var cbs = netCbs; netCbs = null;
+                var f = (window.Trystero && window.Trystero.joinRoom) ? trysteroConn : null;
+                cbs.forEach(function (c) { c(f); });
+            };
+            var s = document.createElement('script');
+            s.onload = done; s.onerror = done;
+            s.src = netSrc();
+            document.head.appendChild(s);
+        }
+        function mpSend(m) { if (mp.room) mp.room.send(m); }
+        function mpMe() { return mp.players[profile.id]; }
+        function myHi(nj) {
+            return { t: 'hi', id: profile.id, name: profile.name, char: settings.char, skin: settings.skin, r: mpMe() ? mpMe().ready : false, h: mp.isHost, nj: nj ? 1 : 0 };
+        }
+        function addPlayer(m, peer) {
+            var p = mp.players[m.id] = {
+                id: m.id, peer: peer || null, name: String(m.name || 'Cat').slice(0, 18),
+                char: m.char || 'neko', skin: m.skin || 'white', ready: false,
+                host: !!m.h, gone: false, me: m.id === profile.id, s: 0, ended: false, win: false, ms: 0
+            };
+            return p;
+        }
+        function livePlayers() {
+            var ps = [];
+            Object.keys(mp.players).forEach(function (k) { if (!mp.players[k].gone) ps.push(mp.players[k]); });
+            return ps;
+        }
+        function standings() {
+            var rows = livePlayers().slice();
+            rows.sort(function (a, b) {
+                if (a.win !== b.win) return a.win ? -1 : 1;
+                if (a.win && b.win) return (a.ms || 0) - (b.ms || 0);
+                if (a.ended !== b.ended) return a.ended ? -1 : 1;
+                return (b.s || 0) - (a.s || 0) || (a.id < b.id ? -1 : 1);
+            });
+            return rows;
+        }
+        function checkSocial() { if (livePlayers().length >= 2) grantAch('social_cat'); }
+        function checkAllEnded() {
+            var ps = livePlayers();
+            if (mp.spectator) ps = ps.filter(function (p) { return !p.me; });
+            var all = ps.length > 0 && ps.every(function (p) { return p.ended; });
+            if (all && mp.phase === 'racing') finishRace();
+            return all;
+        }
+        function onMpMsg(m, peer) {
+            if (!m || typeof m !== 'object' || typeof m.id !== 'string' || m.id === profile.id) return;
+            var p = mp.players[m.id];
+            switch (m.t) {
+                case 'hi':
+                    var np = p || addPlayer(m, peer);
+                    np.peer = peer; np.name = String(m.name || 'Cat').slice(0, 18);
+                    np.char = m.char || 'neko'; np.skin = m.skin || 'white';
+                    np.gone = false;
+                    if (typeof m.r === 'boolean') np.ready = m.r;
+                    if (m.h) np.host = true;
+                    if (m.nj) mpSend(myHi(false));
+                    checkSocial(); refreshMp();
+                    break;
+                case 'rdy': if (p) { p.ready = !!m.v; refreshMp(); } break;
+                case 'st':
+                    if (p && p.host && mp.phase === 'lobby') {
+                        /* Participant list keeps late joiners from ghosting
+                           into a race they never saw start. */
+                        mp.spectator = !!(m.ps && m.ps.indexOf(profile.id) < 0);
+                        beginRace(m.seed >>> 0);
+                    }
+                    break;
+                case 'pg':
+                    if (p) p.s = m.s | 0;
+                    if (mp.phase === 'lobby') { mp.phase = 'racing'; mp.spectator = true; refreshMp(); }
+                    break;
+                case 'fin':
+                    if (p) { p.s = m.s | 0; p.ms = m.ms | 0; p.win = !!m.win; p.ended = true; checkAllEnded(); refreshMp(); }
+                    break;
+                case 'lb':
+                    if (p && p.host && (mp.phase === 'results' || mp.phase === 'racing')) backToLobby();
+                    break;
+                case 'bye':
+                    if (p) { p.gone = true; if (p.host) mp.hostGone = true; if (mp.phase === 'racing') { p.ended = true; checkAllEnded(); } refreshMp(); }
+                    break;
+            }
+        }
+        function onMpPeerJoin() {
+            /* A new connection just opened — re-announce so the roster
+               converges even if an earlier broadcast was dropped. */
+            if (mp.room) mpSend(myHi(false));
+        }
+        function onMpPeerLeave(peer) {
+            var p = null;
+            Object.keys(mp.players).forEach(function (k) { if (mp.players[k].peer === peer) p = mp.players[k]; });
+            if (!p) return;
+            p.gone = true;
+            if (p.host) mp.hostGone = true;
+            if (mp.phase === 'racing' && !p.ended) { p.ended = true; checkAllEnded(); }
+            refreshMp();
+        }
+        function mpJoin(code, asHost, cb) {
+            mpLeave();
+            code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+            if (code.length < 4) { toast('Room code needs 4+ characters'); cb && cb(false); return; }
+            loadNet(function (factory) {
+                if (!factory) { toast('Could not load multiplayer — check your connection.'); cb && cb(false); return; }
+                var conn = factory(MP_ROOM_PRE + code, { msg: onMpMsg, join: onMpPeerJoin, leave: onMpPeerLeave });
+                if (!conn) { toast('Could not join room ' + code); cb && cb(false); return; }
+                mp.room = conn; mp.code = code; mp.isHost = !!asHost; mp.hostGone = false;
+                mp.players = {}; mp.phase = 'lobby'; mp.ended = false; mp.spectator = false;
+                var me = addPlayer(myHi(true), null); me.me = true; me.peer = 'self';
+                me.host = !!asHost;
+                mpSend(myHi(true));
+                if (cardMode === 'mp') renderMpCard(); else showCard(mpCard(), 'mp');
+                cb && cb(true);
+            });
+        }
+        function mpCreate(cb) {
+            var code = '';
+            for (var i = 0; i < 5; i++) code += CODE_ALPH[Math.floor(Math.random() * CODE_ALPH.length)];
+            mpJoin(code, true, cb);
+        }
+        function mpLeave() {
+            if (!mp.room && mp.phase === 'off') return;
+            try { if (mp.room) mpSend({ t: 'bye', id: profile.id }); } catch (e) { /* ignore */ }
+            try { if (mp.room) mp.room.leave(); } catch (e) { /* ignore */ }
+            clearTimeout(mp.cdTimer);
+            mp.room = null; mp.code = null; mp.isHost = false; mp.hostGone = false;
+            mp.players = {}; mp.phase = 'off'; mp.ended = false; mp.spectator = false;
+            if (runSeed != null) { runSeed = null; dailySeed = null; reset(); updateButtons(); draw(); }
+        }
+        function mpToggleReady() {
+            var me = mpMe();
+            if (!me || mp.phase !== 'lobby') return;
+            me.ready = !me.ready;
+            sfx.rdy();
+            mpSend({ t: 'rdy', id: profile.id, v: me.ready });
+            renderMpCard();
+        }
+        function mpStartRace() {
+            if (!mp.isHost || mp.phase !== 'lobby') return;
+            var seed = (Math.random() * 0xFFFFFFFF) >>> 0;
+            var ps = livePlayers().map(function (p) { return p.id; });
+            mp.spectator = false;
+            mpSend({ t: 'st', id: profile.id, seed: seed, ps: ps });
+            beginRace(seed);
+        }
+        function beginRace(seed) {
+            Object.keys(mp.players).forEach(function (k) { var p = mp.players[k]; p.s = 0; p.ended = false; p.win = false; p.ms = 0; });
+            mp.phase = 'countdown'; mp.ended = false;
+            runSeed = seed >>> 0; dailySeed = null;
+            if (!mp.spectator) mp.spectator = false;
+            cardMode = 'settings'; panel.hidden = true; stopPreview();
+            reset(); updateButtons(); draw();
+            mp.cdUntil = Date.now() + 3200;
+            sting(STING.cd); setTimeout(function () { sting(STING.cd); }, 1050);
+            setTimeout(function () { sting(STING.cd); }, 2100);
+            setTimeout(function () { sting(STING.go); }, 3150);
+            clearTimeout(mp.cdTimer);
+            mp.cdTimer = setTimeout(function () {
+                if (mp.phase !== 'countdown') return;
+                mp.phase = 'racing';
+                if (mp.spectator) { refreshMp(); return; } // watch only
+                input.jump = input.duck = false;
+                state = 'running'; lastT = 0;
+                jump();
+                updateButtons();
+            }, 3200);
+            canvas.focus({ preventScroll: true });
+        }
+        function raceFinish(win) {
+            if (mp.ended) return;
+            mp.ended = true;
+            var me = mpMe();
+            if (me) { me.s = score; me.ms = runFrames; me.win = !!win; me.ended = true; }
+            mpSend({ t: 'fin', id: profile.id, s: score, ms: runFrames, win: !!win });
+            state = 'over'; overAt = performance.now();
+            input.jump = input.duck = false;
+            if (win) { sfx.point(); sting(STING.win, 'triangle'); } else { sfx.die(); sting(STING.over, 'triangle'); }
+            updateButtons(); draw();
+            if (!checkAllEnded()) showCard(mpCard(), 'mp'); // waiting for the others
+        }
+        function finishRace() {
+            mp.phase = 'results';
+            var rows = standings();
+            var rank = rows.indexOf(mpMe()) + 1;
+            var field = rows.length >= 2 && !mp.spectator;
+            if (field) {
+                profile.stats.races++;
+                grantAch('race_done');
+                if (rank === 1) { profile.stats.wins++; grantAch('race_win'); }
+                if (rank <= 3) { profile.stats.podium++; grantAch('race_podium'); }
+                earnKibble(rank === 1 ? 150 : rank <= 3 ? 80 : 40);
+                saveProg(); saveProfile();
+                boardPost({ b: 'w', id: profile.id, n: profile.name, w: rank === 1 ? 1 : 0, r: 1 });
+            }
+            if (cardMode === 'mp' && !panel.hidden) renderMpCard();
+            else { showCard(mpCard(), 'mp'); }
+        }
+        function backToLobby() {
+            Object.keys(mp.players).forEach(function (k) { var p = mp.players[k]; p.ready = false; p.s = 0; p.ended = false; p.win = false; });
+            mp.phase = 'lobby'; mp.ended = false; mp.spectator = false;
+            if (runSeed != null) { runSeed = null; reset(); updateButtons(); draw(); }
+            if (!mp.room) return;
+            showCard(mpCard(), 'mp');
+        }
+        /* ---- Daily seeded run: solo, everyone gets the same course ---- */
+        var dailySeed = null;
+        function startDaily(seed) {
+            mpLeave();
+            runSeed = seed >>> 0; dailySeed = seed >>> 0;
+            cardMode = 'settings'; panel.hidden = true;
+            reset(); updateButtons(); draw();
+            toast('Daily seed ' + seed + ' — post your best!');
+        }
+        function boardGet(b, cb) {
+            if (typeof fetch !== 'function') return cb(null);
+            fetch(BOARD_URL + '?b=' + b)
+                .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+                .then(function (j) { cb(j); })
+                .catch(function () { cb(null); });
+        }
+        function boardPost(d, cb) {
+            if (typeof fetch !== 'function') { if (cb) cb(null); return; }
+            fetch(BOARD_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
+                .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+                .then(function (j) { if (cb) cb(j); })
+                .catch(function () { if (cb) cb(null); });
+        }
+        function postDaily() {
+            boardPost({ b: 'd', id: profile.id, n: profile.name, s: score, sd: dailySeed }, function (j) {
+                if (j && j.ok) { grantAch('daily_run'); toast('Posted ' + score + ' to the daily board'); profile.stats.daily++; saveProfile(); }
+            });
+        }
+
+        /* ---- Multiplayer card ---- */
+        function mpCard() {
+            var h = '<div class="nr-card-head"><h3>Multiplayer</h3><button type="button" class="nr-icon" data-close aria-label="Close">' + ICONS.close + '</button></div>';
+            if (mp.phase === 'lobby') return h + mpLobbyHtml();
+            if (mp.phase === 'countdown') return h + '<div class="nr-story"><p>Room ' + esc(mp.code) + ' — race starting&hellip;</p></div>';
+            if (mp.phase === 'results' || (mp.phase === 'racing' && mp.ended) || (mp.phase === 'racing' && !panel.hidden)) return h + mpResultsHtml();
+            return h + mpEntryHtml();
+        }
+        function mpEntryHtml() {
+            var st = profile.stats;
+            var h = '<div class="nr-prof"><b>' + esc(profile.name) + '</b> · ' + st.races + ' races · ' + st.wins + ' wins · ' + st.podium + ' podiums · ' + st.daily + ' daily runs</div>';
+            h += '<div class="nr-cust-l">Display name</div><input class="nr-name" type="text" maxlength="16" value="' + esc(profile.name) + '" placeholder="Your racer name">';
+            h += '<div class="nr-cust-l">Race a friend</div><div class="nr-story-btns">' +
+                '<button type="button" class="nr-btn nr-btn-acc" data-mp-create>Create private room</button>' +
+                '<button type="button" class="nr-btn" data-mp-quick>Quick match</button></div>';
+            h += '<div class="nr-join"><input class="nr-code" type="text" maxlength="8" placeholder="ROOM CODE" autocapitalize="characters"><button type="button" class="nr-btn" data-mp-join>Join</button></div>';
+            h += '<div class="nr-mp-note">Rooms are peer-to-peer over WebRTC — no account, no servers, share the code or the link <b>?room=CODE</b>.</div>';
+            h += '<div class="nr-cust-l">Daily challenge</div><div class="nr-story-btns"><button type="button" class="nr-btn" data-daily' +
+                (dailySeed == null ? ' disabled>Today&rsquo;s seeded run&hellip;' : '>Daily run — same course for everyone today') + '</button></div>';
+            h += '<div class="nr-cust-l">Leaderboards</div>' +
+                '<div class="nr-seg nr-btabs">' +
+                '<button type="button" data-mp-tab="g" aria-pressed="' + (mp.tab === 'g') + '">Top scores</button>' +
+                '<button type="button" data-mp-tab="d" aria-pressed="' + (mp.tab === 'd') + '">Daily</button>' +
+                '<button type="button" data-mp-tab="w" aria-pressed="' + (mp.tab === 'w') + '">Race wins</button></div>' +
+                '<div class="nr-brows"><div class="nr-brow">Loading&hellip;</div></div>';
+            return h;
+        }
+        function mpLobbyHtml() {
+            var ps = Object.keys(mp.players).map(function (k) { return mp.players[k]; })
+                .sort(function (a, b) { return (b.host - a.host) || (a.id < b.id ? -1 : 1); });
+            var h = '<div class="nr-prof">Room <b class="nr-roomcode">' + esc(mp.code) + '</b>' +
+                (mp.isHost ? ' · you are the host' : '') + ' · ' + livePlayers().length + '/' + MP_MAX + ' cats</div>';
+            h += '<div class="nr-roster">' + ps.map(function (p) {
+                if (p.gone) return '';
+                return '<div class="nr-rr"><span>' + esc(p.name) + (p.host ? ' 👑' : '') + (p.me ? ' <i>(you)</i>' : '') + '</span>' +
+                    '<b class="' + (p.ready ? 'nr-ok' : '') + '">' + (p.ready ? 'READY' : 'waiting') + '</b></div>';
+            }).join('') + '</div>';
+            if (mp.hostGone) h += '<div class="nr-mp-note">The host left — grab a new room to keep racing.</div>';
+            h += '<div class="nr-story-btns">' +
+                '<button type="button" class="nr-btn" data-mp-ready>' + (mpMe() && mpMe().ready ? 'Unready' : 'Ready up') + '</button>' +
+                (mp.isHost ? '<button type="button" class="nr-btn nr-btn-acc" data-mp-start>Start race</button>' : '') +
+                '<button type="button" class="nr-btn" data-mp-leave>Leave</button></div>';
+            return h;
+        }
+        function mpResultsHtml() {
+            var rows = standings();
+            var done = mp.phase === 'results';
+            var h = '<div class="nr-prof">' + (done ? 'Race ' : 'Racing — ') + esc(mp.code || '') +
+                ' · first to ' + RACE_TARGET + (done ? '' : ' · waiting for the others&hellip;') + '</div>';
+            h += '<div class="nr-roster">' + rows.map(function (p, i) {
+                var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.';
+                var st = p.ended ? (p.win ? 'FINISHED ' + p.s + ' pts' : 'out · ' + p.s + ' pts') : 'running · ' + (p.s | 0) + ' pts';
+                return '<div class="nr-rr"><span>' + medal + ' ' + esc(p.name) + (p.me ? ' <i>(you)</i>' : '') + '</span><b>' + st + '</b></div>';
+            }).join('') + '</div>';
+            if (done) {
+                h += '<div class="nr-story-btns">' +
+                    (mp.isHost ? '<button type="button" class="nr-btn nr-btn-acc" data-mp-rematch>Back to lobby</button>' : '<span class="nr-mp-note">Host decides the rematch.</span>') +
+                    '<button type="button" class="nr-btn" data-mp-leave>Leave</button></div>';
+            } else {
+                h += '<div class="nr-story-btns"><button type="button" class="nr-btn" data-mp-leave>Leave race</button></div>';
+            }
+            return h;
+        }
+        function refreshMp() { if (cardMode === 'mp' && !panel.hidden) renderMpCard(); }
+        function renderMpCard() {
+            if (cardMode !== 'mp' || panel.hidden) return;
+            var keep = {};
+            var nm = card.querySelector('.nr-name'), cd = card.querySelector('.nr-code');
+            if (nm) keep.name = nm.value;
+            if (cd) keep.code = cd.value;
+            card.innerHTML = mpCard();
+            if (keep.name != null) { var n2 = card.querySelector('.nr-name'); if (n2) n2.value = keep.name; }
+            if (keep.code != null) { var c2 = card.querySelector('.nr-code'); if (c2) c2.value = keep.code; }
+            if (mp.phase === 'off') loadBoardTab(mp.tab);
+        }
+        function openMp(prejoin) {
+            if (state === 'running') pause();
+            showCard(mpCard(), 'mp');
+            if (mp.phase === 'off') {
+                loadBoardTab(mp.tab);
+                boardGet('d', function (d) {
+                    var b = card.querySelector('[data-daily]');
+                    if (!b) return;
+                    if (d && d.seed != null) { dailySeed = d.seed >>> 0; b.textContent = 'Today\u2019s seeded run — post to the daily board'; b.disabled = false; }
+                    else { b.textContent = 'Daily board unavailable'; }
+                });
+            }
+            if (prejoin) mpJoin(prejoin, false);
+        }
+        function loadBoardTab(b) {
+            mp.tab = b;
+            var el = card.querySelector('.nr-brows');
+            if (!el) return;
+            el.innerHTML = '<div class="nr-brow">Loading&hellip;</div>';
+            boardGet(b, function (d) {
+                var el2 = card.querySelector('.nr-brows');
+                if (!el2 || mp.tab !== b) return;
+                if (!d || !d.rows) { el2.innerHTML = '<div class="nr-brow">Board unavailable — check your connection.</div>'; return; }
+                if (!d.rows.length) { el2.innerHTML = '<div class="nr-brow">No scores yet — be the first.</div>'; return; }
+                el2.innerHTML = d.rows.slice(0, 25).map(function (r, i) {
+                    var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.';
+                    var right = b === 'w' ? (r.w + 'W · ' + r.r + 'R') : (r.s + ' pts');
+                    return '<div class="nr-brow"><span>' + medal + ' ' + esc(r.n) + (r.id === profile.id ? ' <i>(you)</i>' : '') + '</span><b>' + esc(String(right)) + '</b></div>';
+                }).join('');
+            });
+        }
+
         function gameOver() {
+            if (mp.phase === 'racing' && !mp.ended) { raceFinish(false); return; }
             state = 'over';
             overAt = performance.now();
             input.jump = false;
-            newRecord = score > hi;
+            newRecord = runSeed == null && score > hi;
             if (newRecord) { hi = score; store(hiKey(runDiff), String(hi)); }
             sfx.die();
+            sting(STING.over, 'triangle');
             updateButtons();
             draw();
+            if (dailySeed != null) postDaily();
         }
 
         /* ---------- Drawing ---------- */
@@ -1024,6 +1626,22 @@
                     : 'FISH ' + Math.min(chProg.fish, ch.obj.fish) + '/' + ch.obj.fish;
                 if (ch.bells) objTxt += ' B' + Math.min(chProg.bells, ch.bells) + '/' + ch.bells;
                 text('L' + (lvlIdx + 1) + ' ' + objTxt, 8, H - 12, 6, '#b9929f');
+            }
+            if (runSeed != null && state === 'running') {
+                text('RACE TO ' + RACE_TARGET, 8, H - 12, 6, '#ffd166');
+            }
+            if (mp.phase === 'countdown') {
+                var cd = Math.max(0, Math.ceil((mp.cdUntil - performance.now()) / 1000));
+                text(cd > 0 ? String(cd) : 'GO!', W / 2, 50, 22, '#ff5c7a', 'center');
+                text('ROOM ' + (mp.code || ''), W / 2, 78, 7, '#b9929f', 'center');
+            }
+            if (mp.phase === 'racing' || mp.phase === 'countdown') {
+                var rows = livePlayers().sort(function (a, b) { return (b.s || 0) - (a.s || 0); }).slice(0, 6);
+                for (var ri = 0; ri < rows.length; ri++) {
+                    var rp = rows[ri];
+                    var lbl = (rp.me ? 'YOU' : rp.name.slice(0, 6).toUpperCase()) + ' ' + (rp.ended ? (rp.win ? 'FIN' : 'OUT') : (rp.s | 0));
+                    text(lbl, 8, 26 + ri * 9, 6, rp.me ? '#ffd166' : '#b9929f');
+                }
             }
 
             var tap = root.classList.contains('nr-has-touch');
@@ -1146,8 +1764,11 @@
                 (settings.mode === 'story' ? '<div class="nr-row"><span>Journey<small>' + (prog.done ? 'Story complete — all levels open' : 'Level ' + (prog.lvl + 1) + ' of ' + LEVELS.length) + ' · ' + bellsTotal() + '/' + bellsMax() + ' bells · ' + prog.ach.length + '/' + ACH.length + ' achievements</small></span><button type="button" class="nr-btn" data-map>Journey map</button></div>' : '') +
                 '<div class="nr-row"><span>Sound</span>' + sw('sound', settings.sound) + '</div>' +
                 '<div class="nr-row"><span>Volume</span><input class="nr-range" type="range" min="0" max="100" step="5" value="' + settings.volume + '" data-setting="volume" aria-label="Volume"></div>' +
+                '<div class="nr-row"><span>Music<small>Original chiptunes per world &amp; mode</small></span>' + sw('music', settings.music) + '</div>' +
+                '<div class="nr-row"><span>Music volume</span><input class="nr-range" type="range" min="0" max="100" step="5" value="' + settings.musicVol + '" data-setting="musicVol" aria-label="Music volume"></div>' +
                 '<div class="nr-row"><span>Difficulty<small>Starts with your next run</small></span>' + seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], settings.difficulty) + '</div>' +
                 '<div class="nr-row"><span>Cat<small>Character, skins &amp; accessories</small></span><button type="button" class="nr-btn" data-customize>Customize</button></div>' +
+                '<div class="nr-row"><span>Multiplayer<small>Race friends, leaderboards &amp; daily runs' + (profile.stats.races ? ' &middot; ' + profile.stats.wins + 'W/' + profile.stats.races + 'R' : '') + '</small></span><button type="button" class="nr-btn" data-mp>Play</button></div>' +
                 '<div class="nr-row"><span>Sky</span>' + seg('sky', [['sakura', 'Sakura'], ['night', 'Night']], settings.sky) + '</div>' +
                 '<div class="nr-row"><span>Clouds, petals &amp; stars</span>' + sw('effects', settings.effects) + '</div>' +
                 (allowFs && !appMode ? '<div class="nr-row"><span>Auto full screen<small>After ~12 seconds of play</small></span>' + sw('autoFullscreen', settings.autoFullscreen) + '</div>' : '') +
@@ -1182,6 +1803,7 @@
             if (name === 'skin' || name === 'char' || name === 'acc') buildSprites();
             if (name === 'difficulty' && state !== 'running' && state !== 'paused') reset();
             if (name === 'mode') {
+                mpLeave();
                 if (value === 'story') {
                     lvlIdx = prog.done ? lvlIdx : Math.min(prog.lvl, LEVELS.length - 1);
                     reset();
@@ -1193,13 +1815,16 @@
                 }
             }
             if (name === 'touch') { applyTouch(); layout(); }
+            if (name === 'music' || name === 'musicVol') { musApplyVol(); musPick(); }
             updateButtons();
             draw();
         }
         card.addEventListener('click', function (e) {
             var t = e.target.closest('button');
             if (!t) return;
+            audKick();
             if (t.hasAttribute('data-close')) { closePanel(); return; }
+            sfx.ui();
             if (t.hasAttribute('data-run')) {
                 dismissCard();
                 state = 'ready';
@@ -1219,6 +1844,22 @@
             if (t.hasAttribute('data-customize')) { openCustomize(); return; }
             if (t.hasAttribute('data-pick')) { pickCosmetic(t.getAttribute('data-pick'), t.getAttribute('data-val')); return; }
             if (t.hasAttribute('data-buy')) { buyAcc(t.getAttribute('data-buy')); return; }
+            if (t.hasAttribute('data-mp')) { openMp(); return; }
+            if (t.hasAttribute('data-mp-create')) { t.disabled = true; t.textContent = '…'; mpCreate(function (ok) { if (!ok) renderMpCard(); }); return; }
+            if (t.hasAttribute('data-mp-quick')) { t.disabled = true; t.textContent = '…'; mpJoin('PUBLIC', false, function (ok) { if (!ok) renderMpCard(); }); return; }
+            if (t.hasAttribute('data-mp-join')) {
+                var inp = card.querySelector('.nr-code');
+                var c = inp ? inp.value : '';
+                t.disabled = true; t.textContent = '…';
+                mpJoin(c, false, function (ok) { if (!ok) renderMpCard(); });
+                return;
+            }
+            if (t.hasAttribute('data-mp-ready')) { mpToggleReady(); return; }
+            if (t.hasAttribute('data-mp-start')) { mpStartRace(); return; }
+            if (t.hasAttribute('data-mp-leave')) { mpLeave(); renderMpCard(); return; }
+            if (t.hasAttribute('data-mp-rematch')) { mpSend({ t: 'lb', id: profile.id }); backToLobby(); return; }
+            if (t.hasAttribute('data-mp-tab')) { loadBoardTab(t.getAttribute('data-mp-tab')); return; }
+            if (t.hasAttribute('data-daily')) { if (dailySeed != null) startDaily(dailySeed); return; }
             if (t.hasAttribute('data-reset')) {
                 if (window.confirm('Reset all Neko Run high scores?')) {
                     Object.keys(DIFFICULTY).forEach(function (d) { try { localStorage.removeItem(hiKey(d)); } catch (err) { /* ignore */ } });
@@ -1242,7 +1883,13 @@
         });
         card.addEventListener('input', function (e) {
             var t = e.target;
-            if (t.type === 'range') { applySetting('volume', parseInt(t.value, 10)); }
+            if (t.type === 'range') { applySetting(t.getAttribute('data-setting'), parseInt(t.value, 10)); }
+            if (t.classList && t.classList.contains('nr-name')) {
+                profile.name = String(t.value || 'Cat').slice(0, 16);
+                saveProfile();
+                var me = mpMe();
+                if (me) { me.name = profile.name; mpSend(myHi(false)); }
+            }
         });
         card.addEventListener('pointerup', function (e) {
             if (e.target.type === 'range') beep(660, 0.08);
@@ -1259,6 +1906,7 @@
             btn.pause.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
             btn.pause.hidden = !(state === 'running' || paused);
             btn.settings.classList.toggle('nr-update', !!updateInfo);
+            musPick();
         }
         function toggleMute() {
             if (!settings.sound || settings.volume <= 0) { settings.sound = true; if (settings.volume <= 0) settings.volume = 60; }
@@ -1287,7 +1935,14 @@
             var r = canvas.getBoundingClientRect();
             return r.bottom > 0 && r.top < window.innerHeight;
         }
+        function audKick() {
+            if (musEnsure() && mus.ctx.state === 'suspended') { try { mus.ctx.resume(); } catch (e) {} mus.nextT = mus.ctx.currentTime + 0.05; }
+            try { if (audio && audio.state === 'suspended') audio.resume(); } catch (e) {}
+        }
         function pressJump() {
+            if (!panel.hidden) return;
+            if (mp.phase === 'countdown') return;
+            audKick();
             input.jump = true;
             if (state === 'running') jump(); else start();
             maybeAutoFs();
@@ -1427,6 +2082,10 @@
             }
         }
         checkUpdates();
+        try {
+            var roomQ = /[?&]room=([A-Za-z0-9]{4,8})/.exec(location.search || '');
+            if (roomQ) setTimeout(function () { openMp(roomQ[1].toUpperCase()); }, 400);
+        } catch (e) { /* no location */ }
         if (document.fonts && document.fonts.load) document.fonts.load('12px "Press Start 2P"').then(draw, draw);
         requestAnimationFrame(loop);
 
