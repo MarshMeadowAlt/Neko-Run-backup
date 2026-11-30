@@ -29,11 +29,16 @@
         char: 'neko', acc: 'none', anim: 'classic', trail: 'none',
         music: true, musicVol: 55
     };
-    var GAME_VERSION = '1.4.0';
+    var GAME_VERSION = '1.5.0';
     var REPO = 'Nekomo-App/Neko-Run';
     /* Multiplayer — P2P races over WebRTC (Trystero/nostr relays, no account or
        keys), leaderboards on the Nekomo site function. */
     var BOARD_URL = 'https://nekomoapp.netlify.app/.netlify/functions/neko-board';
+    var SYNC_URL = 'https://nekomoapp.netlify.app/.netlify/functions/neko-sync';
+    /* Google sign-in needs an OAuth client id (Google Cloud console). Hosts can
+       pass opts.googleClientId or the user can set it via the account card.
+       Empty = account features show a setup notice. */
+    var GOOGLE_CLIENT_ID = '';
     var MP_ROOM_PRE = 'nr1-';
     var RACE_TARGET = 600;
     var MP_MAX = 6;
@@ -261,6 +266,23 @@
         '.nr-btn-acc{background:#ff5c7a;border-color:#ff5c7a;color:#1c0710;font-weight:600;}',
         '.nr-btn-acc:hover{background:#ff738d;border-color:#ff738d;}',
         '.nr-btn[disabled]{opacity:.5;cursor:default;}',
+        '@keyframes nrCardPop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}',
+        '.nr-panel:not([hidden]) .nr-card{animation:nrCardPop .22s cubic-bezier(.2,.9,.3,1.2)}',
+        '.nr-menu-hero{display:flex;align-items:center;justify-content:center;padding:8px 0 12px;color:#9d8a95;font:600 .8rem Outfit,sans-serif;}',
+        '.nr-menu-ver{letter-spacing:.06em;}',
+        '.nr-menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}',
+        '.nr-menu-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:11px 12px;border:1px solid rgba(255,92,122,.22);border-radius:12px;background:rgba(255,92,122,.05);color:#f7ecf0;font:700 .86rem Outfit,sans-serif;cursor:pointer;text-align:left;transition:border-color .15s,background .15s,transform .1s;}',
+        '.nr-menu-item:hover{border-color:rgba(255,92,122,.6);background:rgba(255,92,122,.12);transform:translateY(-1px);}',
+        '.nr-menu-item small{font:500 .68rem Outfit,sans-serif;color:#9d8a95;}',
+        '.nr-menu-item.nr-btn-acc{background:rgba(255,92,122,.85);color:#1a0810;}',
+        '.nr-menu-item.nr-btn-acc small{color:rgba(26,8,16,.75);}',
+        '.nr-acct-me{padding:8px 0 10px;color:#e8d8de;font:600 .84rem Outfit,sans-serif;border-bottom:1px solid rgba(255,92,122,.15);margin-bottom:8px;}',
+        '.nr-acct-row{padding:6px 0;color:#c9b6bf;font:500 .82rem Outfit,sans-serif;}',
+        '.nr-btnrow{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0 4px;}',
+        '.nr-btn-danger{border-color:rgba(255,80,80,.5)!important;color:#ff9d9d!important;}',
+        '.nr-hint{font:500 .72rem Outfit,sans-serif;color:#9d8a95;padding-top:6px;}',
+        '.nr-privacy{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,92,122,.15);font:500 .72rem/1.5 Outfit,sans-serif;color:#9d8a95;}',
+        '.nr-link{background:none;border:none;color:#ff9db2;text-decoration:underline;cursor:pointer;font:inherit;padding:0;}',
         /* journey map */
         '.nr-world{margin:10px 0 4px;}',
         '.nr-world-name{font:600 .68rem Inter,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#ff5c7a;margin-bottom:6px;}',
@@ -321,7 +343,8 @@
         muted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
         pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',
         play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
-        close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+        close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+        menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>'
     };
 
     var cssInjected = false;
@@ -397,6 +420,7 @@
             '<div class="nr-stage">' +
             '  <canvas class="nr-canvas" tabindex="0" role="img" aria-label="Neko Run: a pixel cat running game. Press Space or tap to jump, Down arrow to duck."></canvas>' +
             '  <div class="nr-hud">' +
+            '    <button type="button" class="nr-icon" data-act="menu" aria-label="Menu" title="Menu">' + ICONS.menu + '</button>' +
             '    <button type="button" class="nr-icon" data-act="settings" aria-label="Settings" title="Settings">' + ICONS.gear + '</button>' +
             '    <button type="button" class="nr-icon" data-act="pause" aria-label="Pause" title="Pause (P)">' + ICONS.pause + '</button>' +
             '    <button type="button" class="nr-icon" data-act="mute" aria-label="Mute" title="Sound (M)">' + ICONS.sound + '</button>' +
@@ -661,7 +685,7 @@
         if (typeof prog.kibble !== 'number') prog.kibble = 0;
         if (!prog.owned) prog.owned = [];
         lvlIdx = clamp(prog.lvl, 0, LEVELS.length - 1);
-        function saveProg() { store(prefix + 'levels', JSON.stringify(prog)); }
+        function saveProg() { store(prefix + 'levels', JSON.stringify(prog)); if (typeof syncPush === 'function') syncPush(); }
         function achHas(id) { return prog.ach.indexOf(id) >= 0; }
         function achDef(id) { for (var i = 0; i < ACH.length; i++) if (ACH[i].id === id) return ACH[i]; return null; }
         function grantAch(id) {
@@ -706,6 +730,8 @@
         }
         if (!profile.stats || typeof profile.stats !== 'object') profile.stats = {};
         ['races', 'wins', 'podium', 'daily'].forEach(function (k) { if (typeof profile.stats[k] !== 'number') profile.stats[k] = 0; });
+        if (typeof profile.public !== 'boolean') profile.public = false; // private by default — no public board posts
+        if (!profile.acct || typeof profile.acct !== 'object') profile.acct = null; // {provider,sub,name,email,linked}
         if (typeof profile.name !== 'string' || !profile.name.trim()) profile.name = 'Cat-' + Math.random().toString(36).slice(2, 6).toUpperCase();
         function saveProfile() { store(prefix + 'profile', JSON.stringify(profile)); }
         /* Applies the selected level to the freshly-reset run: world env +
@@ -844,6 +870,14 @@
             updateButtons();
             draw();
         }
+        function pauseCard() {
+            return '<div class="nr-card-head"><h3>Paused</h3><button type="button" class="nr-icon" data-presume aria-label="Resume">' + ICONS.play + '</button></div>' +
+                '<div class="nr-story-btns"><button type="button" class="nr-btn nr-btn-acc" data-presume>Resume</button>' +
+                '<button type="button" class="nr-btn" data-prestart>Restart</button>' +
+                '<button type="button" class="nr-btn" data-menu>Menu</button></div>';
+        }
+        /* Pause into the menu card — used by Esc/gamepad-back paths that want
+           a visible pause UI instead of the bare overlay. */
         function resume() {
             if (state !== 'paused' || !panel.hidden) return;
             state = 'running';
@@ -1418,18 +1452,188 @@
         }
         function boardPost(d, cb) {
             if (typeof fetch !== 'function') { if (cb) cb(null); return; }
+            if (!profile.public) { if (cb) cb(null); return; } // private profile: never posted publicly
             fetch(BOARD_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
                 .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
                 .then(function (j) { if (cb) cb(j); })
                 .catch(function () { if (cb) cb(null); });
         }
         function postDaily() {
+            grantAch('daily_run'); profile.stats.daily++; saveProfile();
             boardPost({ b: 'd', id: profile.id, n: profile.name, s: score, sd: dailySeed }, function (j) {
-                if (j && j.ok) { grantAch('daily_run'); toast('Posted ' + score + ' to the daily board'); profile.stats.daily++; saveProfile(); }
+                if (j && j.ok) toast('Posted ' + score + ' to the daily board');
+                else if (!profile.public) toast('Private profile — score kept local');
             });
         }
 
+        /* ---- Account, cloud sync & privacy ----
+           Sign-in links a Google account (GIS ID token verified server-side by
+           the neko-sync function) or a device-local "guest" account for sync
+           testing. Synced payload = progress + settings + profile, merged by
+           timestamp. Public/private controls whether scores ever leave the
+           device; nothing is posted while private. */
+        var syncState = { pending: false, lastPull: 0, pushTimer: null };
+        function acctLinked() { return !!(profile.acct && profile.acct.sub); }
+        function syncCred() {
+            return profile.acct ? { t: profile.acct.token || '', id: profile.acct.sub } : null;
+        }
+        function syncPayload() {
+            return {
+                settings: settings, prog: prog,
+                profile: { name: profile.name, stats: profile.stats, public: profile.public },
+                at: Date.now()
+            };
+        }
+        function syncPost(mode, extra, cb) {
+            if (typeof fetch !== 'function' || !acctLinked() && mode !== 'link') { if (cb) cb(null); return; }
+            var body = { mode: mode };
+            if (mode !== 'link') body.cred = syncCred();
+            if (extra) Object.keys(extra).forEach(function (k) { body[k] = extra[k]; });
+            fetch(SYNC_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+                .then(function (j) { if (cb) cb(j); })
+                .catch(function () { if (cb) cb(null); });
+        }
+        /* Merge remote snapshot into local state when it's newer. */
+        function syncApply(remote) {
+            if (!remote || !remote.at) return false;
+            if (remote.at <= (prog.syncAt || 0)) return false;
+            if (remote.prog && typeof remote.prog === 'object') {
+                ['lvl', 'bells', 'fish', 'kibble', 'done'].forEach(function (k) { if (remote.prog[k] !== undefined) prog[k] = remote.prog[k]; });
+                if (remote.prog.scores) prog.scores = remote.prog.scores;
+                if (remote.prog.ach) remote.prog.ach.forEach(function (a) { if (prog.ach.indexOf(a) < 0) prog.ach.push(a); });
+                if (remote.prog.owned) Object.keys(remote.prog.owned).forEach(function (k) { prog.owned[k] = remote.prog.owned[k]; });
+                saveProg();
+            }
+            if (remote.settings && typeof remote.settings === 'object') {
+                Object.keys(DEFAULTS).forEach(function (k) { if (k in remote.settings) settings[k] = remote.settings[k]; });
+                saveSettings(); buildSprites();
+            }
+            if (remote.profile && remote.profile.name) { profile.name = String(remote.profile.name).slice(0, 18); saveProfile(); }
+            toast('Synced from your account');
+            return true;
+        }
+        function syncPull(cb) {
+            syncPost('pull', null, function (j) {
+                if (j && j.ok && j.data) { prog.syncAt = j.data.at || Date.now(); saveProg(); syncApply(j.data); }
+                if (cb) cb(j);
+            });
+        }
+        /* Debounced push — call after anything worth syncing changes. */
+        function syncPush() {
+            if (!acctLinked() || !syncState) return;
+            clearTimeout(syncState.pushTimer);
+            syncState.pushTimer = setTimeout(function () {
+                prog.syncAt = Date.now();
+                store(prefix + 'levels', JSON.stringify(prog)); // direct write — no recursion
+                syncPost('push', { data: syncPayload() }, function (j) {
+                    if (j && j.ok) toast('Progress synced');
+                });
+            }, 2500);
+        }
+        function syncDelete(cb) {
+            syncPost('delete', null, function (j) {
+                profile.acct = null; saveProfile();
+                toast('Account unlinked — cloud save deleted');
+                if (cb) cb(j);
+            });
+        }
+        /* Google Identity Services — lazy-loaded only when sign-in is used. */
+        function gisLoad(cb) {
+            if (window.google && google.accounts && google.accounts.id) return cb(true);
+            var s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.onload = function () { cb(true); };
+            s.onerror = function () { cb(false); };
+            document.head.appendChild(s);
+        }
+        function googleClientId() {
+            return opts.googleClientId || GOOGLE_CLIENT_ID || load(prefix + 'gcid') || '';
+        }
+        function googleSignIn() {
+            var cid = googleClientId();
+            if (!cid) { toast('Google sign-in needs an OAuth client id — see README'); return; }
+            gisLoad(function (ok) {
+                if (!ok) { toast('Could not load Google sign-in'); return; }
+                google.accounts.id.initialize({
+                    client_id: cid,
+                    callback: function (resp) {
+                        if (!resp || !resp.credential) return;
+                        /* Function verifies the token with Google, links the
+                           account server-side, and returns the cloud save. */
+                        syncPost('link', { gtoken: resp.credential }, function (j) {
+                            if (j && j.ok && j.sub) {
+                                profile.acct = { provider: 'google', sub: j.sub, name: j.name || '', email: j.email || '', token: resp.credential, linked: Date.now() };
+                                saveProfile();
+                                syncPull(function () { refreshAcct(); });
+                                toast('Signed in as ' + (j.name || j.email || 'Google user'));
+                            } else toast('Sign-in failed');
+                        });
+                    }
+                });
+                google.accounts.id.prompt();
+            });
+        }
+        /* Guest account — links this device into sync without Google (also the
+           dev path for exercising the pipeline end to end). */
+        function guestSignIn() {
+            var sub = 'dev-' + profile.id;
+            profile.acct = { provider: 'guest', sub: sub, name: profile.name, token: 'dev:' + sub, linked: Date.now() };
+            saveProfile();
+            syncPull(function () { refreshAcct(); });
+            toast('Guest account linked — progress syncs to this device id');
+        }
+        function refreshAcct() { if (cardMode === 'acct' && !panel.hidden) card.innerHTML = acctCard(); }
+        function acctCard() {
+            var h = '<div class="nr-card-head"><h3>Account</h3><button type="button" class="nr-icon" data-close aria-label="Close">' + ICONS.close + '</button></div>';
+            var st = profile.stats;
+            h += '<div class="nr-acct-me">' + esc(profile.name) + ' &middot; ' + st.races + 'R ' + st.wins + 'W ' + st.podium + ' podium &middot; ' + st.daily + ' daily</div>';
+            if (acctLinked()) {
+                var a = profile.acct;
+                h += '<div class="nr-acct-row">Signed in via <b>' + esc(a.provider) + '</b>' + (a.email ? ' &middot; ' + esc(a.email) : '') + '</div>';
+                h += '<div class="nr-row"><span>Public profile<small>Show name &amp; stats on public leaderboards — private profiles never post scores</small></span>' + sw('public', profile.public) + '</div>';
+                h += '<div class="nr-btnrow"><button type="button" class="nr-btn" data-sync-pull>Sync now</button>' +
+                    '<button type="button" class="nr-btn" data-acct-out>Sign out</button>' +
+                    '<button type="button" class="nr-btn nr-btn-danger" data-acct-del>Unlink &amp; delete cloud data</button></div>';
+            } else {
+                h += '<div class="nr-acct-row">Sign in to sync progress, achievements, settings &amp; unlocks across devices.</div>';
+                h += '<div class="nr-btnrow"><button type="button" class="nr-btn nr-btn-acc" data-acct-google>Sign in with Google</button>' +
+                    '<button type="button" class="nr-btn" data-acct-guest>Guest sync</button></div>';
+                if (!googleClientId()) h += '<div class="nr-hint">Google sign-in needs an OAuth client id configured (see README &rarr; Google account setup). Guest sync works now.</div>';
+            }
+            h += '<div class="nr-privacy"><b>Data notice.</b> Game progress, achievements, settings and your display name are stored on this device' +
+                (acctLinked() ? ' and in your linked cloud account' : '') + '. ' +
+                'When Public profile is ON, your display name, race record and scores can appear on public leaderboards. When OFF, nothing is posted publicly. ' +
+                'Multiplayer rooms are peer-to-peer; no account is needed to race. ' +
+                'See <button type="button" class="nr-link" data-privacy>Privacy Policy</button> &amp; <button type="button" class="nr-link" data-terms>Terms</button>.</div>';
+            return h;
+        }
+
+        /* ---- Main menu card ---- */
+        function menuCard() {
+            var h = '<div class="nr-card-head"><h3>Neko Run</h3><button type="button" class="nr-icon" data-close aria-label="Close">' + ICONS.close + '</button></div>';
+            h += '<div class="nr-menu-hero"><span class="nr-menu-ver">v' + GAME_VERSION + (acctLinked() ? ' &middot; ' + esc(profile.name) : '') + '</span></div>';
+            h += '<div class="nr-menu-grid">' +
+                '<button type="button" class="nr-menu-item nr-btn-acc" data-menu-play>Play<small>' + (settings.mode === 'story' ? 'Continue the journey' : 'Endless run') + '</small></button>' +
+                '<button type="button" class="nr-menu-item" data-menu-map>Journey<small>Level select &amp; worlds</small></button>' +
+                '<button type="button" class="nr-menu-item" data-menu-mp>Multiplayer<small>Races, lobbies &amp; daily run</small></button>' +
+                '<button type="button" class="nr-menu-item" data-menu-ach>Achievements<small>' + prog.ach.length + '/' + ACH.length + ' earned</small></button>' +
+                '<button type="button" class="nr-menu-item" data-menu-custom>Customize<small>Character, skins &amp; gear</small></button>' +
+                '<button type="button" class="nr-menu-item" data-menu-boards>Leaderboards<small>Global, daily &amp; wins</small></button>' +
+                '<button type="button" class="nr-menu-item" data-menu-acct>Profile &amp; Account<small>' + (acctLinked() ? 'Signed in' : 'Local profile') + '</small></button>' +
+                '<button type="button" class="nr-menu-item" data-menu-settings>Settings<small>Audio, controls &amp; more</small></button>' +
+                '</div>';
+            return h;
+        }
+        function openMenu() { pause(); showCard(menuCard(), 'menu'); }
+        function menuPlay() {
+            closePanel();
+            if (settings.mode === 'story') playLevel(prog.done ? lvlIdx : Math.min(prog.lvl, LEVELS.length - 1));
+            else pressJump();
+        }
+
         /* ---- Multiplayer card ---- */
+
         function mpCard() {
             var h = '<div class="nr-card-head"><h3>Multiplayer</h3><button type="button" class="nr-icon" data-close aria-label="Close">' + ICONS.close + '</button></div>';
             if (mp.phase === 'lobby') return h + mpLobbyHtml();
@@ -1797,6 +2001,11 @@
             draw();
         }
         function applySetting(name, value) {
+            if (name === 'public') {
+                profile.public = !!value; saveProfile(); syncPush();
+                toast(profile.public ? 'Public profile — scores can post to leaderboards' : 'Private profile — nothing is posted publicly');
+                return;
+            }
             if (name === 'mode' && value === settings.mode) return;
             if (name === 'skin' && skinLocked(value)) { toast('Locked — ' + (achDef(SKINS[value].req) || {}).d); return; }
             settings[name] = value;
@@ -1832,6 +2041,27 @@
                 updateButtons(); draw();
                 return;
             }
+            if (t.hasAttribute('data-menu')) { showCard(menuCard(), 'menu'); return; }
+            if (t.hasAttribute('data-menu-play')) { menuPlay(); return; }
+            if (t.hasAttribute('data-menu-map')) { showCard(mapCard(), 'map'); return; }
+            if (t.hasAttribute('data-menu-mp')) { showCard(mpCard(), 'mp'); return; }
+            if (t.hasAttribute('data-menu-ach')) { showCard(mapCard('Achievements'), 'map'); return; }
+            if (t.hasAttribute('data-menu-custom')) { openCustomize(); return; }
+            if (t.hasAttribute('data-menu-boards')) { showCard(mpCard(), 'mp'); return; }
+            if (t.hasAttribute('data-menu-acct')) { showCard(acctCard(), 'acct'); return; }
+            if (t.hasAttribute('data-menu-settings')) { cardMode = 'settings'; renderPanel(); return; }
+            if (t.hasAttribute('data-presume')) { closePanel(); resume(); return; }
+            if (t.hasAttribute('data-prestart')) { closePanel(); reset(); state = 'running'; lastT = 0; updateButtons(); draw(); return; }
+            if (t.hasAttribute('data-acct-google')) { googleSignIn(); return; }
+            if (t.hasAttribute('data-acct-guest')) { guestSignIn(); return; }
+            if (t.hasAttribute('data-acct-out')) { profile.acct = null; saveProfile(); refreshAcct(); toast('Signed out — progress stays on this device'); return; }
+            if (t.hasAttribute('data-acct-del')) {
+                if (window.confirm('Unlink your account and delete all cloud data? Local progress stays on this device.')) syncDelete(function () { refreshAcct(); });
+                return;
+            }
+            if (t.hasAttribute('data-sync-pull')) { t.disabled = true; t.textContent = '…'; syncPull(function () { refreshAcct(); }); return; }
+            if (t.hasAttribute('data-privacy')) { openExt('https://nekomoapp.netlify.app/privacy.html'); return; }
+            if (t.hasAttribute('data-terms')) { openExt('https://nekomoapp.netlify.app/terms.html'); return; }
             if (t.hasAttribute('data-end')) { endChoice(t.getAttribute('data-end')); return; }
             if (t.hasAttribute('data-update')) { openUpdate(); return; }
             if (t.hasAttribute('data-check-update')) {
@@ -1918,7 +2148,12 @@
         }
 
         btn.settings.addEventListener('click', function () { if (panel.hidden) openPanel(); else closePanel(); });
-        btn.pause.addEventListener('click', function () { if (state === 'paused') resume(); else pause(); canvas.focus({ preventScroll: true }); });
+        btn.pause.addEventListener('click', function () {
+            if (state === 'paused') { if (!panel.hidden && cardMode === 'pause') { closePanel(); resume(); } else showCard(pauseCard(), 'pause'); }
+            else if (state === 'running') { pause(); showCard(pauseCard(), 'pause'); }
+            canvas.focus({ preventScroll: true });
+        });
+        btn.menu.addEventListener('click', function () { sfx.ui(); openMenu(); canvas.focus({ preventScroll: true }); });
         btn.mute.addEventListener('click', function () { toggleMute(); canvas.focus({ preventScroll: true }); });
         btn.fullscreen.addEventListener('click', function () { toggleFs(); });
         if (btn.exit) btn.exit.addEventListener('click', function () { onExit(); });
@@ -2041,6 +2276,11 @@
                     }).catch(function () { /* offline or rate-limited — try later */ });
             } catch (e) { /* no storage/fetch — skip */ }
         }
+        function openExt(url) {
+            var isAndroid = document.documentElement.getAttribute('data-platform') === 'android';
+            if (!isAndroid) { try { window.open(url, '_blank', 'noopener'); } catch (e) { /* ignore */ } }
+            else location.href = url;
+        }
         function openUpdate() {
             var url = 'https://github.com/' + REPO + '/releases/latest';
             var isAndroid = document.documentElement.getAttribute('data-platform') === 'android';
@@ -2054,11 +2294,52 @@
         }
 
         /* ---------- Loop ---------- */
-        var lastT = 0, acc = 0;
+        var lastT = 0, acc = 0, padPrev = {};
+        /* Gamepad — A/up jump or confirm the focused card button, B back,
+           Start pause, dpad left/right moves card focus. */
+        function padTick() {
+            if (!navigator.getGamepads) return;
+            var gp = navigator.getGamepads()[0];
+            if (!gp) return;
+            var pressed = function (i) {
+                var on = !!(gp.buttons[i] && gp.buttons[i].pressed);
+                var was = padPrev[i]; padPrev[i] = on;
+                return on && !was;
+            };
+            var cardBtns = function () {
+                if (panel.hidden) return [];
+                var bs = card.querySelectorAll('button:not([disabled]):not([data-close])');
+                return Array.prototype.slice.call(bs);
+            };
+            if (pressed(9)) { // start — pause/resume
+                if (state === 'running') { pause(); showCard(pauseCard(), 'pause'); }
+                else if (state === 'paused' && !panel.hidden && cardMode === 'pause') { closePanel(); resume(); }
+            }
+            if (pressed(1)) { // B — back
+                if (!panel.hidden && cardMode !== 'story') { closePanel(); if (state === 'paused' && cardMode === 'pause') resume(); }
+                else if (state === 'running') pause();
+            }
+            if (pressed(14) || pressed(15)) { // dpad L/R — move focus in card
+                var bs = cardBtns();
+                if (bs.length) {
+                    var cur = bs.indexOf(document.activeElement);
+                    var nx = cur < 0 ? 0 : (cur + (pressed(15) ? 1 : bs.length - 1)) % bs.length;
+                    bs[nx].focus({ preventScroll: true });
+                }
+            }
+            if (pressed(0) || pressed(12)) { // A / dpad up — confirm or jump
+                if (!panel.hidden && document.activeElement && card.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON') {
+                    document.activeElement.click();
+                } else pressJump();
+            }
+            input.duck = !!(gp.buttons[13] && gp.buttons[13].pressed) || input.duck && padPrev.kduck;
+            padPrev.kduck = input.duck;
+        }
         function loop(t) {
             if (!lastT) lastT = t;
             acc += Math.min(100, t - lastT);
             lastT = t;
+            padTick();
             while (acc >= STEP) {
                 update();
                 acc -= STEP;
@@ -2083,6 +2364,7 @@
             }
         }
         checkUpdates();
+        if (appMode && panel.hidden && state === 'ready' && !ch) openMenu();
         try {
             var roomQ = /[?&]room=([A-Za-z0-9]{4,8})/.exec(location.search || '');
             if (roomQ) setTimeout(function () { openMp(roomQ[1].toUpperCase()); }, 400);

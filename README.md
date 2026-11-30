@@ -1,6 +1,6 @@
 # Neko Run
 
-A Chrome-dino style pixel cat runner by the Nekomo community. Dodge cucumbers and crows, grab fish, chase a high score — or play the full story journey across three worlds.
+A Chrome-dino style pixel cat runner by the Nekomo community. Dodge cucumbers and crows, grab fish, chase a high score — or play the full story journey across three worlds, race friends online in real time, climb the leaderboards, and run to your own chiptune soundtrack.
 
 The same game runs on the [Nekomo website 404 page](https://nekomoapp.netlify.app/404) (open any missing page), as a Windows / Linux desktop app, and as an Android app.
 
@@ -31,14 +31,16 @@ The npm package and the image version follow `web/package.json`. Keep it in step
 
 ## How to play
 
-| Action | Keyboard | Touch |
-| --- | --- | --- |
-| Jump (hold for higher) | Space / ↑ / W | Tap the game or **Jump** |
-| Duck / fast fall | ↓ / S | **Duck** |
-| Pause | P | Pause button |
-| Mute | M | Speaker button |
-| Full screen | F (or F11 in the desktop app) | Full screen button |
-| Settings | gear button, Esc closes | gear button |
+| Action | Keyboard | Touch | Gamepad |
+| --- | --- | --- | --- |
+| Jump (hold for higher) / confirm | Space / ↑ / W | Tap the game or **Jump** | A / dpad up |
+| Duck / fast fall | ↓ / S | **Duck** | dpad down |
+| Pause / pause options | P | Pause button | Start |
+| Back / close card | Esc | Close button | B |
+| Card navigation | Tab / Enter | Tap | dpad left / right |
+| Mute | M | Speaker button | — |
+| Full screen | F (or F11 in the desktop app) | Full screen button | — |
+| Menu / settings | Menu + gear buttons, Esc closes | Menu + gear buttons | — |
 
 Fish are worth +25 (+5 kibble). On the website the game switches to full screen by itself after about 12 seconds of play (you can turn that off in settings).
 
@@ -64,13 +66,56 @@ Open Settings → Cat → **Customize** for a live preview of your runner:
 
 Everything you equip is saved on the device.
 
+### Main menu & navigation
+
+In app mode (desktop / Android) the game opens on a polished main menu — reachable any time from the HUD menu button:
+
+- **Play** (continues your current mode), **Journey** (level select), **Multiplayer**, **Achievements**, **Customize**, **Leaderboards**, **Profile & Account**, and **Settings**
+- Cards animate in, play UI sounds, and work with mouse, touch, keyboard (Tab/Enter/Esc) and gamepad (dpad + A/B/Start)
+- Pausing (P, the pause button, or gamepad Start) opens a pause card with **Resume / Restart / Menu**
+
+### Multiplayer, races & leaderboards
+
+Real-time online races with **zero accounts, keys, or servers to run**:
+
+- **Private rooms** — create a room, share the 6-letter code (or a `?room=CODE` link), race up to 6 players
+- **Quick match** — joins a shared public room automatically
+- Races are **peer-to-peer over WebRTC** (via a vendored copy of [Trystero](https://github.com/dmotz/trystero), MIT, using free public signaling relays) — everyone runs the same deterministic seeded course, positions sync live, and a results board ranks everyone
+- **Daily challenge** — one worldwide-seeded course per day; finish and your score posts to today's board
+- **Leaderboards** — global top scores, daily board, and race wins, backed by Netlify Blobs
+- **Competition rewards** — achievements for racing, winning, podium finishes, and the daily run, plus a medal accessory
+
+Multiplayer needs the bundled `web/trystero.min.js` — already referenced by `web/index.html`, the website embed, and the Android/desktop shells. Room codes, rematch, spectating joiners, and leave handling are built in.
+
+### Profile, account & privacy
+
+Open **Profile & Account** from the menu:
+
+- A local **player profile** (auto-generated name you can edit) tracks races, wins, podiums and daily runs
+- **Public / private profile** — private (the default) never posts anything; public allows your display name + scores onto leaderboards
+- **Guest sync** — links your device id and stores your save (settings, progress, achievements, unlocks) in the cloud sync store, no personal data involved
+- **Google sign-in** — link a Google Account for named cross-device sync (see below); **Unlink & delete** wipes the cloud save
+- The account card carries a plain-language **data notice** and links to the [Privacy Policy](https://nekomoapp.netlify.app/privacy.html#nekorun) and [Terms](https://nekomoapp.netlify.app/terms.html)
+
+**Google account setup:** real sign-in needs a Google OAuth 2.0 Client ID (Google Cloud Console → Credentials → OAuth client ID, type *Web application*). Set it once in `web/neko-run.js` (`GOOGLE_CLIENT_ID`) or pass `googleClientId` in `NekoRun.mount` options. Until configured, the button explains itself and Guest sync provides the full sync path. The `neko-sync` Netlify function verifies Google ID tokens server-side; without it only guest creds are accepted.
+
+### Music & audio
+
+A fully original, **synthesized chiptune soundtrack** — no audio files, nothing to license:
+
+- Distinct tracks for **menus, each world, races/lobbies, and the story** — the sequencer crossfades between contexts automatically
+- **Sound effects** for jump, land, fish, bell, hit, level clear, achievement, UI and race events (countdown, finish, podium)
+- Separate **music** and **sfx** toggles + volume sliders in Settings
+- Custom tracks: `NekoRun.addMusicTrack(name, { bpm, lead, bass, drum })` registers a sequencer track playable in menus — see the top of `neko-run.js` for the note format
+- Everything is generated by the WebAudio API at runtime — identical on Web, Windows, Linux and Android
+
 ### Updates
 
 The game checks GitHub releases in the background (every 6 hours, cached) and badges the settings gear when a newer release is out. Settings → Version → *Get update* opens the releases page.
 
 ### Settings
 
-Game mode (Story / Endless), journey progress + map, sound, volume, difficulty (Easy / Normal / Hard, separate high scores), cat customization, sky (Sakura / Night), clouds/petals/stars effects, auto full screen, touch buttons (Auto / On / Off), version + update check, and a high-score reset. Everything is saved on the device.
+Game mode (Story / Endless), journey progress + map, sound + volume, **music + music volume**, difficulty (Easy / Normal / Hard, separate high scores), cat customization, sky (Sakura / Night), clouds/petals/stars effects, **multiplayer lobby entry**, auto full screen, touch buttons (Auto / On / Off), version + update check, and a high-score reset. Everything is saved on the device, and optionally synced via Profile & Account.
 
 ## Project layout
 
@@ -130,9 +175,14 @@ keyPassword=...
 
 or set `NEKORUN_STORE_FILE`, `NEKORUN_STORE_PASSWORD`, `NEKORUN_KEY_ALIAS` and `NEKORUN_KEY_PASSWORD`. Without a key the release APK is unsigned.
 
-## Credits
+## Credits & licensing
 
-Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38, SIL Open Font License (`web/fonts/OFL.txt`).
+- **Engine & game code** — original, no engine dependencies
+- **Multiplayer transport** — [Trystero](https://github.com/dmotz/trystero) by Dan Motzenbecker, MIT License, vendored unmodified as `web/trystero.min.js`; signaling runs on free public relays, no API keys or accounts
+- **Music & sound** — 100% original chiptune synthesized at runtime by the WebAudio API; there are no audio assets to license and nothing is sampled from third parties
+- **Zero-key design** — leaderboards and cloud sync are the project's own Netlify Functions (`neko-board`, `neko-sync` in the website repo); the game itself needs no API keys. Google sign-in is optional and only activates when an OAuth Client ID is provided
+- **Privacy** — see `privacy.html` on the website; the game stores everything locally by default, posts to public leaderboards only for public profiles, and multiplayer is direct peer-to-peer
+- Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38, SIL Open Font License (`web/fonts/OFL.txt`)
 
 ---
 
