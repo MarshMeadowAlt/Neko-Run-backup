@@ -17,8 +17,8 @@
     "dist:linux": "npm run copy-web && electron-builder --linux --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "^31.7.7",
-    "electron-builder": "^24.13.3"
+    "electron": "^42.11.16",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "app.nekomo.nekorun",
